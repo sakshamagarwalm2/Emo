@@ -58,11 +58,12 @@ if ($programs -and (Test-Path $programs)) {
     Write-Host '==> Adding Start Menu shortcut'
     # a shortcut that cannot be written must not stop the script before the agent is started again
     try {
+        Remove-Item (Join-Path $programs 'PhoneBox.lnk') -ErrorAction SilentlyContinue
         $shell = New-Object -ComObject WScript.Shell
-        $lnk = $shell.CreateShortcut((Join-Path $programs 'PhoneBox.lnk'))
+        $lnk = $shell.CreateShortcut((Join-Path $programs 'EMO Dock Agent.lnk'))
         $lnk.TargetPath = $exe
         $lnk.WorkingDirectory = $app
-        $lnk.Description = 'PhoneBox agent'
+        $lnk.Description = 'EMO Dock Agent'
         $lnk.Save()
     } catch {
         Write-Warning "Could not create the Start Menu shortcut: $($_.Exception.Message)"
@@ -71,11 +72,12 @@ if ($programs -and (Test-Path $programs)) {
 
 if ($Autostart) {
     Write-Host '==> Adding Start-with-Windows shortcut'
+    Remove-Item (Join-Path $startup 'PhoneBox.lnk') -ErrorAction SilentlyContinue
     $shell = New-Object -ComObject WScript.Shell
-    $lnk = $shell.CreateShortcut((Join-Path $startup 'PhoneBox.lnk'))
+    $lnk = $shell.CreateShortcut((Join-Path $startup 'EMO Dock Agent.lnk'))
     $lnk.TargetPath = $exe
     $lnk.WorkingDirectory = $app
-    $lnk.Description = 'PhoneBox agent'
+    $lnk.Description = 'EMO Dock Agent'
     $lnk.Save()
 }
 
@@ -98,7 +100,7 @@ $launchError = $null
 try { Start-Process $exe -WorkingDirectory $app } catch { $launchError = $_ }
 if (-not $launchError) {
     Start-Sleep 2
-    try { Invoke-RestMethod "$settingsUrl/api/info" -TimeoutSec 5 | Out-Null; Write-Host "PhoneBox is running. Settings: $settingsUrl  (or the tray icon)" }
+    try { Invoke-RestMethod "$settingsUrl/api/info" -TimeoutSec 5 | Out-Null; Write-Host "EMO Dock Agent is running. Settings: $settingsUrl  (or the tray icon)" }
     catch { Write-Warning "The agent did not respond; see $env:LOCALAPPDATA\PhoneBox\agent.log" }
 }
 
