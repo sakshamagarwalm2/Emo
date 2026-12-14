@@ -1,6 +1,4 @@
 import { create } from 'zustand';
-import { HapticService } from '../services/HapticService';
-import { TTSService } from '../services/TTSService';
 
 export type EmoEmotion =
   | 'idle'
@@ -14,6 +12,25 @@ export type EmoEmotion =
   | 'concerned';
 
 export type EmoMode = 'standby' | 'active' | 'chat';
+export type SurfaceView = 'eyes' | 'panel';
+export type DeskRoute = 'usb' | 'wifi' | 'none';
+
+export interface PairedPc {
+  id: string;
+  name: string;
+  active: boolean;
+  icon?: string;
+  color?: string;
+}
+
+export interface DeskTelemetry {
+  cpu?: number;
+  ram?: number;
+  gpu?: number;
+  activeSessions: number;
+  pendingApprovals: number;
+  lastEvent?: string;
+}
 
 export interface ChatMessage {
   id: string;
@@ -32,33 +49,28 @@ export interface AgentNotification {
 }
 
 let autoResetTimer: ReturnType<typeof setTimeout> | null = null;
-let feelIgnoredTimer: ReturnType<typeof setTimeout> | null = null;
-const IDLE_RESET_DELAY_MS = 4500;
-const IGNORED_SPONTANEOUS_MS = 14000; // 14s silence -> feel ignored reaction
-
-const EMOTION_SPOKEN_PHRASES: Record<EmoEmotion, string> = {
-  idle: '',
-  thinking: '',
-  happy: 'Yay! I am so happy!',
-  concerned: 'Is everything alright with you?',
-  ignoring: 'Hey... are you ignoring me?',
-  stressed: 'Whew... so much going on!',
-  irritated: 'Grr... that is so annoying!',
-  alert: 'Attention! Event detected!',
-  error: 'Oops! Something went wrong!',
-};
+const IDLE_RESET_DELAY_MS = 3200;
 
 interface EmoStoreState {
   mode: EmoMode;
+  surfaceView: SurfaceView;
+  deskRoute: DeskRoute;
+  pairedPcs: PairedPc[];
+  deskTelemetry: DeskTelemetry;
   emotion: EmoEmotion;
   activeNotifications: AgentNotification[];
   chatMessages: ChatMessage[];
   isLLMBusy: boolean;
+  isActiveListening: boolean;
   eyeScale: number;
   currentCaption: string | null;
 
   // Actions
   setMode: (mode: EmoMode) => void;
+  setSurfaceView: (view: SurfaceView) => void;
+  setDeskConnection: (route: DeskRoute, pairedPcs: PairedPc[]) => void;
+  setDeskTelemetry: (telemetry: Partial<DeskTelemetry>) => void;
+  setActiveListening: (active: boolean) => void;
   setEmotion: (emotion: EmoEmotion, autoReset?: boolean, customPhrase?: string) => void;
   setCaption: (caption: string | null) => void;
   setEyeScale: (scale: number) => void;
@@ -72,6 +84,13 @@ interface EmoStoreState {
 
 export const useEmoStore = create<EmoStoreState>((set, get) => ({
   mode: 'standby',
+  surfaceView: 'eyes',
+  deskRoute: 'none',
+  pairedPcs: [],
+  deskTelemetry: {
+    activeSessions: 0,
+    pendingApprovals: 0,
+  },
   emotion: 'idle',
   activeNotifications: [],
   currentCaption: null,
@@ -85,43 +104,28 @@ export const useEmoStore = create<EmoStoreState>((set, get) => ({
     },
   ],
   isLLMBusy: false,
+  isActiveListening: false,
   eyeScale: 1.0,
 
   setMode: (mode) => set({ mode }),
+  setSurfaceView: (surfaceView) => set({ surfaceView }),
+  setDeskConnection: (deskRoute, pairedPcs) => set({ deskRoute, pairedPcs }),
+  setDeskTelemetry: (telemetry) =>
+    set((state) => ({
+      deskTelemetry: { ...state.deskTelemetry, ...telemetry },
+    })),
+  setActiveListening: (isActiveListening) => set({ isActiveListening }),
 
   setCaption: (currentCaption) => set({ currentCaption }),
 
-  setEmotion: (emotion: EmoEmotion, autoReset: boolean = true, customPhrase?: string) => {
-    // Trigger native haptic vibration signature for emotion
-    HapticService.getInstance().triggerEmotionHaptics(emotion);
-
+  setEmotion: (emotion: EmoEmotion, autoReset: boolean = true) => {
     if (autoResetTimer) {
       clearTimeout(autoResetTimer);
       autoResetTimer = null;
     }
 
-    set({ emotion });
+    set({ emotion, currentCaption: null });
 
-    // Speak phrase and stream line-by-line captions ONLY when emotion phrase exists
-    const spokenText = customPhrase !== undefined ? customPhrase : EMOTION_SPOKEN_PHRASES[emotion];
-    
-    if (spokenText) {
-      TTSService.getInstance().speakWithCaptions(
-        spokenText,
-        (chunk) => {
-          set({ currentCaption: chunk });
-        },
-        3
-      );
-    } else {
-      TTSService.getInstance().stop();
-      set({ currentCaption: null });
-    }
-
-    // Reset spontaneous ignored timer
-    get().resetIgnoredTimer();
-
-    // Automatically return to 'idle' after IDLE_RESET_DELAY_MS if not idle
     if (autoReset && emotion !== 'idle') {
       autoResetTimer = setTimeout(() => {
         set({ emotion: 'idle', currentCaption: null });
@@ -129,21 +133,7 @@ export const useEmoStore = create<EmoStoreState>((set, get) => ({
     }
   },
 
-  resetIgnoredTimer: () => {
-    if (feelIgnoredTimer) {
-      clearTimeout(feelIgnoredTimer);
-      feelIgnoredTimer = null;
-    }
-
-    feelIgnoredTimer = setTimeout(() => {
-      const state = get();
-      if (state.emotion === 'idle') {
-        const spontaneousEmotions: EmoEmotion[] = ['ignoring', 'concerned', 'stressed'];
-        const randomEm = spontaneousEmotions[Math.floor(Math.random() * spontaneousEmotions.length)];
-        get().setEmotion(randomEm, true);
-      }
-    }, IGNORED_SPONTANEOUS_MS);
-  },
+  resetIgnoredTimer: () => {},
 
   setEyeScale: (eyeScale) => set({ eyeScale }),
 

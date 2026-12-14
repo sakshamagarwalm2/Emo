@@ -5,7 +5,9 @@ yarn-error.log
 .DS_Store
 
 # Android
+android/build/
 android/app/build/
+android/app/.cxx/
 android/.gradle/
 android/local.properties
 android/app/libs/
@@ -13,8 +15,15 @@ android/app/libs/
 *.aar
 *.keystore
 
+# .NET Desktop Agent build artifacts
+agent/**/bin/
+agent/**/obj/
+.vs/
+*.user
+
 # Local Models
 src/assets/models/*.gguf
+src/assets/models/*.bin
 
 # IDE & OS
 .idea/
@@ -24,3 +33,6 @@ src/assets/models/*.gguf
 
 # Antigravity Brain Scratch / System Logs
 .system_generated/
+
+# Reference repositories
+reference/

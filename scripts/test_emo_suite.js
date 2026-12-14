@@ -83,6 +83,42 @@ runTest('Package.json Manifest Validation', () => {
 });
 
 // ----------------------------------------------------
+// TEST 5: PhoneBox Desk Panel & Agent Integration
+// ----------------------------------------------------
+runTest('PhoneBox Desk Panel Assets, Agent & Bridge Manifests', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const root = path.resolve(__dirname, '..');
+
+  const requiredPaths = [
+    'android/app/src/main/assets/www/index.html',
+    'android/app/src/main/assets/www/main.js',
+    'android/app/src/main/java/com/emo/MainActivity.kt',
+    'android/app/src/main/java/com/emo/deskpanel/DeskPanelHost.kt',
+    'android/app/src/main/java/com/emo/deskpanel/DeskPanelModule.kt',
+    'android/app/src/main/java/com/emo/deskpanel/DeskPanelViewManager.kt',
+    'android/app/src/main/java/com/emo/deskpanel/DeskPanelPackage.kt',
+    'android/app/src/main/java/com/emo/deskpanel/AgentLink.kt',
+    'android/app/src/main/java/com/emo/deskpanel/AgentStream.kt',
+    'agent/PhoneBox.Agent/PhoneBox.Agent.csproj',
+    'agent/PhoneBox.Agent/widgets.json',
+    'agent/PhoneBox.Agent/templates.json',
+    'tools/demo-server.py',
+    'src/services/DeskPanelBridge.ts',
+    'src/components/DeskPanelView.tsx',
+  ];
+
+  for (const rel of requiredPaths) {
+    assert.ok(fs.existsSync(path.join(root, rel)), `Missing integrated file: ${rel}`);
+  }
+
+  const widgets = JSON.parse(fs.readFileSync(path.join(root, 'agent/PhoneBox.Agent/widgets.json'), 'utf8'));
+  const templates = JSON.parse(fs.readFileSync(path.join(root, 'agent/PhoneBox.Agent/templates.json'), 'utf8'));
+  assert.ok(Array.isArray(widgets) && widgets.length >= 160, 'Expected full PhoneBox widget catalog');
+  assert.ok(Array.isArray(templates) && templates.length >= 30, 'Expected full PhoneBox templates');
+});
+
+// ----------------------------------------------------
 // SUMMARY
 // ----------------------------------------------------
 console.log('\n----------------------------------------------------');
