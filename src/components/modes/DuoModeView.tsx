@@ -8,6 +8,12 @@ import {
   WeekStartDay,
 } from '../../state/useStandbyStore';
 import { CLOCK_FONTS } from '../../theme/standbyTokens';
+import {
+  formatRiseSetTime,
+  getHinduDayPanchang,
+  getSunMoonTimes,
+  HinduDayPanchang,
+} from '../../utils/hinduCalendar';
 
 function buildMonthGrid(date: Date, weekStart: WeekStartDay) {
   const year = date.getFullYear();
@@ -102,12 +108,18 @@ const AnalogDialSvg: React.FC<{ now: Date; size?: number; lightDial?: boolean; s
 export const DuoModeView: React.FC = () => {
   const subIndex = useStandbyStore((s) => s.subIndexByCategory.duo ?? 0);
   const hour12 = useStandbyStore((s) => s.hour12);
+  const showSeconds = useStandbyStore((s) => s.showSeconds);
   const setHour12 = useStandbyStore((s) => s.setHour12);
   const weekStart = useStandbyStore((s) => s.weekStart);
   const tempUnit = useStandbyStore((s) => s.tempUnit);
   const foregroundHex = useStandbyStore((s) => s.foregroundHex);
   const clockFontId = useStandbyStore((s) => s.clockFontId);
   const telemetry = useStandbyStore((s) => s.deskTelemetry);
+  const weather = useStandbyStore((s) => s.weather);
+
+  const lat = weather?.lat ?? 28.6139;
+  const lon = weather?.lon ?? 77.209;
+  const cityLabel = weather?.cityLabel ?? 'Local';
 
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -116,6 +128,19 @@ export const DuoModeView: React.FC = () => {
   }, []);
 
   const cal = useMemo(() => buildMonthGrid(now, weekStart), [now.getDate(), now.getMonth(), weekStart]);
+  const hinduMonthData = useMemo(() => {
+    if (subIndex !== 3) return null;
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const byDay: Record<number, HinduDayPanchang> = {};
+    for (let d = 1; d <= daysInMonth; d++) {
+      byDay[d] = getHinduDayPanchang(new Date(year, month, d, 12, 0, 0), lat, lon);
+    }
+    const todayPanchang = byDay[now.getDate()] ?? getHinduDayPanchang(now, lat, lon);
+    const sunMoon = getSunMoonTimes(now, lat, lon);
+    return { byDay, todayPanchang, sunMoon };
+  }, [subIndex, now.getDate(), now.getMonth(), now.getFullYear(), lat, lon]);
   const parts = formatClockParts(now, hour12);
   const fontOpt = CLOCK_FONTS.find((f) => f.id === clockFontId) || CLOCK_FONTS[0];
 
@@ -179,6 +204,174 @@ export const DuoModeView: React.FC = () => {
               RAM {telemetry.ramUsedGb} / {telemetry.ramTotalGb} GB
             </Text>
           )}
+        </View>
+      </View>
+    );
+  }
+
+  if (subIndex === 3 && hinduMonthData) {
+    const { byDay, todayPanchang, sunMoon } = hinduMonthData;
+    const sunMoonItems = [
+      {
+        label: 'SUNRISE',
+        icon: '☀',
+        color: '#FBBF24',
+        value: formatRiseSetTime(sunMoon.sunrise, hour12),
+      },
+      {
+        label: 'SUNSET',
+        icon: '🌇',
+        color: '#FB923C',
+        value: formatRiseSetTime(sunMoon.sunset, hour12),
+      },
+      {
+        label: 'MOON UP',
+        icon: '☾',
+        color: '#C4B5FD',
+        value: formatRiseSetTime(sunMoon.moonrise, hour12),
+      },
+      {
+        label: 'MOON DOWN',
+        icon: '🌑',
+        color: '#93C5FD',
+        value: formatRiseSetTime(sunMoon.moonset, hour12),
+      },
+    ];
+
+    return (
+      <View style={styles.hinduRoot}>
+        {/* Left: Hindu Panchang Calendar Grid */}
+        <View style={styles.hinduCalPanel}>
+          <View style={styles.hinduHeaderRow}>
+            <View style={styles.hinduTitleGroup}>
+              <Text style={styles.hinduOm}>ॐ</Text>
+              <Text style={styles.hinduMasaTitle} numberOfLines={1}>
+                {todayPanchang.masa.toUpperCase()} · {todayPanchang.paksha.toUpperCase()}
+              </Text>
+            </View>
+            <View style={styles.samvatBadge}>
+              <Text style={styles.samvatBadgeText}>VS {todayPanchang.vikramSamvat}</Text>
+            </View>
+          </View>
+
+          <View style={styles.calRow}>
+            {cal.headers.map((h, i) => (
+              <Text key={i} style={styles.hinduHeaderCell}>
+                {h}
+              </Text>
+            ))}
+          </View>
+
+          {cal.weeks.map((wk, wi) => (
+            <View key={wi} style={styles.calRow}>
+              {wk.map((d, di) => {
+                if (d == null) {
+                  return <View key={di} style={styles.hinduDayCell} />;
+                }
+                const hp = byDay[d];
+                const isToday = d === cal.today;
+                const isSpecial = hp?.isPurnima || hp?.isAmavasya;
+                return (
+                  <View
+                    key={di}
+                    style={[
+                      styles.hinduDayCell,
+                      isToday && styles.hinduDayTodayBg,
+                      !isToday && hp?.isEkadashi && styles.hinduDayEkadashiBg,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.hinduGregText,
+                        isToday && styles.hinduDayTodayText,
+                      ]}
+                    >
+                      {d}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.hinduTithiTag,
+                        isToday
+                          ? styles.hinduTithiTodayText
+                          : isSpecial
+                          ? styles.hinduTithiSpecialText
+                          : hp?.isEkadashi
+                          ? styles.hinduTithiEkadashiText
+                          : null,
+                      ]}
+                    >
+                      {hp?.tithiShort ?? ''}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          ))}
+
+          <View style={styles.panchangFooterRow}>
+            <Text style={styles.panchangFooterHighlight} numberOfLines={1}>
+              {todayPanchang.paksha} {todayPanchang.tithiName}
+            </Text>
+            <Text style={styles.panchangFooterMeta} numberOfLines={1}>
+              {todayPanchang.nakshatra} · {todayPanchang.vara}
+            </Text>
+          </View>
+        </View>
+
+        {/* Right: Clock + Sunrise / Sunset / Moon Up / Moon Down directly below */}
+        <View style={styles.hinduRightPanel}>
+          <TouchableOpacity
+            style={styles.hinduClockBlock}
+            onPress={() => setHour12(!hour12)}
+            activeOpacity={0.9}
+          >
+            <View style={styles.hinduClockLine}>
+              <Text
+                style={[
+                  styles.hinduClockDigits,
+                  {
+                    color: foregroundHex,
+                    fontFamily: fontOpt.fontFamily,
+                    fontWeight: fontOpt.fontWeight,
+                  },
+                ]}
+              >
+                {parts.hh}:{parts.mm}
+              </Text>
+              {showSeconds ? (
+                <Text style={styles.hinduClockSec}>:{parts.ss}</Text>
+              ) : null}
+              {parts.period ? (
+                <Text style={styles.hinduClockPeriod}>{parts.period}</Text>
+              ) : null}
+            </View>
+            <Text style={styles.hinduDateSub} numberOfLines={1}>
+              {now.toLocaleDateString('en-US', {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+              })}{' '}
+              · Shaka {todayPanchang.shakaSamvat} · {cityLabel}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.sunMoonGrid}>
+            {sunMoonItems.map((item) => (
+              <View key={item.label} style={styles.sunMoonPill}>
+                <View style={styles.sunMoonLabelRow}>
+                  <Text style={styles.sunMoonIcon}>{item.icon}</Text>
+                  <Text style={[styles.sunMoonLabel, { color: item.color }]}>
+                    {item.label}
+                  </Text>
+                </View>
+                <Text style={styles.sunMoonTime}>{item.value}</Text>
+              </View>
+            ))}
+          </View>
+
+          <Text style={styles.moonPhaseCaption} numberOfLines={1}>
+            🌒 {sunMoon.moonPhaseLabel} · {sunMoon.moonIllumPct}% Lit
+          </Text>
         </View>
       </View>
     );
@@ -345,5 +538,208 @@ const styles = StyleSheet.create({
   pcSub: {
     color: '#D1D5DB',
     fontSize: 13,
+  },
+  hinduRoot: {
+    flex: 1,
+    backgroundColor: '#000000',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 26,
+    paddingVertical: 14,
+    gap: 20,
+  },
+  hinduCalPanel: {
+    width: '48%',
+    backgroundColor: '#0B0908',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(253, 186, 116, 0.16)',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 4,
+  },
+  hinduHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  hinduTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  hinduOm: {
+    color: '#FB923C',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  hinduMasaTitle: {
+    color: '#FDBA74',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1,
+    flexShrink: 1,
+  },
+  samvatBadge: {
+    backgroundColor: 'rgba(251, 146, 60, 0.15)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(251, 146, 60, 0.35)',
+  },
+  samvatBadgeText: {
+    color: '#FDE68A',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  hinduHeaderCell: {
+    width: 34,
+    textAlign: 'center',
+    color: '#78716C',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  hinduDayCell: {
+    width: 34,
+    height: 31,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hinduDayTodayBg: {
+    backgroundColor: '#FB923C',
+  },
+  hinduDayEkadashiBg: {
+    backgroundColor: 'rgba(251, 146, 60, 0.14)',
+  },
+  hinduGregText: {
+    color: '#F5F5F4',
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 14,
+  },
+  hinduDayTodayText: {
+    color: '#1C1917',
+    fontWeight: '900',
+  },
+  hinduTithiTag: {
+    color: '#A8A29E',
+    fontSize: 8.5,
+    fontWeight: '700',
+    lineHeight: 10,
+  },
+  hinduTithiTodayText: {
+    color: '#431407',
+    fontWeight: '800',
+  },
+  hinduTithiSpecialText: {
+    color: '#FDE047',
+  },
+  hinduTithiEkadashiText: {
+    color: '#FDBA74',
+  },
+  panchangFooterRow: {
+    marginTop: 4,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.07)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  panchangFooterHighlight: {
+    color: '#FDE68A',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  panchangFooterMeta: {
+    color: '#D6D3D1',
+    fontSize: 11,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  hinduRightPanel: {
+    width: '48%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  hinduClockBlock: {
+    alignItems: 'center',
+    gap: 2,
+  },
+  hinduClockLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+  hinduClockDigits: {
+    fontSize: 70,
+    letterSpacing: -3,
+    lineHeight: 74,
+  },
+  hinduClockSec: {
+    color: '#9CA3AF',
+    fontSize: 24,
+    fontWeight: '700',
+    marginLeft: 2,
+  },
+  hinduClockPeriod: {
+    color: '#FDBA74',
+    fontSize: 17,
+    fontWeight: '800',
+    marginLeft: 6,
+    letterSpacing: 1,
+  },
+  hinduDateSub: {
+    color: '#A8A29E',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  sunMoonGrid: {
+    width: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  sunMoonPill: {
+    width: '48%',
+    backgroundColor: '#111015',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.09)',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 2,
+  },
+  sunMoonLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  sunMoonIcon: {
+    fontSize: 11,
+  },
+  sunMoonLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.9,
+  },
+  sunMoonTime: {
+    color: '#F8FAFC',
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  moonPhaseCaption: {
+    color: '#A1A1AA',
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

@@ -43,7 +43,7 @@ export interface ModeCategoryMeta {
 }
 
 export const MODE_CATEGORIES: ModeCategoryMeta[] = [
-  { id: 'duo', label: 'Duo', shortLabel: 'Duo', subCount: 3 },
+  { id: 'duo', label: 'Duo', shortLabel: 'Duo', subCount: 4 },
   { id: 'clocks', label: 'Digital/Analog Clocks', shortLabel: 'Clocks', subCount: 6 },
   { id: 'photos', label: 'Photo Slides', shortLabel: 'Photos', subCount: 2 },
   { id: 'tools', label: 'Tools', shortLabel: 'Tools', subCount: 4 },

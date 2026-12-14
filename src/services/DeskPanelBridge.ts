@@ -27,6 +27,7 @@ interface DeskPanelNativeModule {
   getDeviceStatus: () => Promise<string>;
   getPhoneMediaSnapshot: () => Promise<string>;
   controlPhoneMedia: (action: string) => Promise<boolean>;
+  fetchApproxLocation: () => Promise<string>;
   fetchWeather: (lat: number, lon: number, unit: string) => Promise<string>;
   listSavedPhotos: () => Promise<string>;
   deleteSavedPhoto: (uri: string) => Promise<boolean>;
@@ -186,10 +187,33 @@ export class DeskPanelBridge {
     setTimeout(() => this.refreshDeviceAndMedia(), 300);
   }
 
-  public async refreshWeather(lat = 28.6139, lon = 77.2090, cityLabel = 'Local'): Promise<void> {
+  public async refreshWeather(lat?: number, lon?: number, cityLabel?: string): Promise<void> {
     if (!NativeDeskPanel?.fetchWeather) return;
+    let resolvedLat = lat ?? 28.6139;
+    let resolvedLon = lon ?? 77.2090;
+    let resolvedCity = cityLabel ?? 'Local';
+    if (lat == null || lon == null) {
+      try {
+        const locRaw = await NativeDeskPanel.fetchApproxLocation?.();
+        if (locRaw && locRaw !== 'null') {
+          const loc = JSON.parse(locRaw) as {
+            success?: boolean;
+            latitude?: number;
+            longitude?: number;
+            city?: string;
+          };
+          if (loc.success && typeof loc.latitude === 'number' && typeof loc.longitude === 'number') {
+            resolvedLat = loc.latitude;
+            resolvedLon = loc.longitude;
+            if (loc.city) resolvedCity = loc.city;
+          }
+        }
+      } catch {
+        // Use IST default coordinates
+      }
+    }
     try {
-      const raw = await NativeDeskPanel.fetchWeather(lat, lon, 'celsius');
+      const raw = await NativeDeskPanel.fetchWeather(resolvedLat, resolvedLon, 'celsius');
       const d = JSON.parse(raw) as Record<string, any>;
       const cur = d.current || {};
       const daily = d.daily || {};
@@ -216,7 +240,9 @@ export class DeskPanelBridge {
         sunriseIso: daily.sunrise?.[0],
         sunsetIso: daily.sunset?.[0],
         hourly,
-        cityLabel,
+        cityLabel: resolvedCity,
+        lat: resolvedLat,
+        lon: resolvedLon,
       });
     } catch {
       // Keep prior forecast if offline

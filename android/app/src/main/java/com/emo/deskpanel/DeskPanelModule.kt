@@ -249,6 +249,40 @@ class DeskPanelModule(private val reactContext: ReactApplicationContext) :
         promise.resolve(DeskPanelHost.currentHost?.controlPhoneMedia(action) == true)
     }
 
+    private var cachedApproxLocation: String? = null
+
+    @ReactMethod
+    fun fetchApproxLocation(promise: Promise) {
+        cachedApproxLocation?.let {
+            promise.resolve(it)
+            return
+        }
+        ioExecutor.execute {
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL("https://ipwho.is/?fields=success,latitude,longitude,city")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 4500
+                    readTimeout = 4500
+                }
+                if (conn.responseCode in 200..299) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val obj = JSONObject(body)
+                    if (obj.optBoolean("success", false)) {
+                        cachedApproxLocation = body
+                        promise.resolve(body)
+                        return@execute
+                    }
+                }
+                promise.resolve("null")
+            } catch (_: Exception) {
+                promise.resolve("null")
+            } finally {
+                conn?.disconnect()
+            }
+        }
+    }
+
     @ReactMethod
     fun fetchWeather(lat: Double, lon: Double, unit: String, promise: Promise) {
         ioExecutor.execute {

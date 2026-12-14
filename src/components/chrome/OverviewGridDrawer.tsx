@@ -21,6 +21,7 @@ const COLUMN_PREVIEWS: Record<StandbyCategoryId, PreviewTile[]> = {
     { category: 'duo', subIndex: 0, title: 'Pastel Duo', bg: '#09090D', accent: '#F6E066', previewText: '4:22', previewSub: 'Calendar + Pastel' },
     { category: 'duo', subIndex: 1, title: 'Analog + Cal', bg: '#111318', accent: '#F26258', previewText: '🕒 14', previewSub: 'Dial + Month' },
     { category: 'duo', subIndex: 2, title: 'Clock + PC', bg: '#0D131D', accent: '#6DAEF8', previewText: '54°C', previewSub: 'Dual Telemetry' },
+    { category: 'duo', subIndex: 3, title: 'Hindu Panchang', badge: 'NEW', bg: '#1A1109', accent: '#FDBA74', previewText: 'ॐ ☀ ☾', previewSub: 'Tithi + Sun & Moon' },
   ],
   clocks: [
     { category: 'clocks', subIndex: 0, title: 'Neon Brick', bg: '#1F0F1C', accent: '#F48FB1', previewText: '4:24 PM', previewSub: 'Neon Glow' },

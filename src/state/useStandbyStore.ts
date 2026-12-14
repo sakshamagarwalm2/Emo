@@ -57,6 +57,8 @@ export interface WeatherForecast {
   sunsetIso?: string;
   hourly: Array<{ time: string; tempC: number; code: number; isDay: boolean }>;
   cityLabel: string;
+  lat?: number;
+  lon?: number;
 }
 
 interface StandbyStoreState {
