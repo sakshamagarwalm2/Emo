@@ -89,7 +89,7 @@ export const $ = (id) => document.getElementById(id);
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setOrientation',
   'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'trackpad', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
-  'phoneApps', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'returnToEmo'];
+  'phoneApps', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'returnToEmo', 'openWifiTab'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
 // Live preview inside the agent's layout editor: the layout comes from the editor (unsaved), not from the agent.
@@ -3384,7 +3384,7 @@ export function openOverview() {
   }
   // the computer's address on this Wi-Fi: typed, or searched for (only inside the Android app)
   const oc = $('ovConn');
-  oc.hidden = PREVIEW || !bridge?.connectionSettings;
+  oc.hidden = PREVIEW || (!bridge?.connectionSettings && !bridge?.openWifiTab);
   oc.replaceChildren(icon('wifi', 'm'), t('status.wiFi'));
   renderOverviewPcs();
   $('ovGrid').style.setProperty('--n', Math.min(4, Math.ceil(Math.sqrt(pages.length * 1.6))));
@@ -3495,7 +3495,13 @@ document.body.classList.toggle('aod', aodOn);
 $('ovBridge').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.openBridge?.(); });
 if ($('ovPhoneMedia')) $('ovPhoneMedia').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.openPhoneMedia?.(); });
 $('ovGfx')?.addEventListener('click', (e) => { e.stopPropagation(); haptic(); const m = $('ovGfxMenu'); m.hidden = !m.hidden; renderGraphicsBtn(true); });
-$('ovConn').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.connectionSettings?.(); });
+$('ovConn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  haptic();
+  closeOverview();
+  if (bridge?.openWifiTab) { bridge.openWifiTab(); return; }
+  bridge?.connectionSettings?.();
+});
 
 let dotsHoldTimer = 0, dotsHoldStart = null, heldDots = false;
 // ---- the page bar: the dots shown as buttons with each page's icon and name (Settings › Display › Page navigation)
@@ -3688,7 +3694,7 @@ function swipeTurnsPage(el) {
 
 pager.addEventListener('touchstart', (e) => {
   swipeTracking = false;
-  if (e.touches.length !== 1 || (pages.length < 2 && !bridge?.returnToEmo)) return;
+  if (e.touches.length !== 1 || (pages.length < 2 && !bridge?.returnToEmo && !bridge?.openWifiTab)) return;
   // Dragging a slider, the volume bar, a list or the station carousel must never flip (or wrap) the page.
   // The position bar and the volume's cover let a quick swipe through (#881); a held drag on them is caught below.
   if (volDragging || e.target.closest?.('input, textarea, select, [contenteditable], .s-list, .vb, .radio-carousel-track, .ac-dial')
@@ -3721,8 +3727,9 @@ function finishSwipe(x, y) {
     if (dx > 0 && swipeStartPage === 0 && curPage === 0) {
       if (bridge?.returnToEmo) { bridge.returnToEmo(); return; }
       if (pages.length >= 2) wrapTo(pages.length - 1, -1);
-    } else if (pages.length >= 2 && dx < 0 && swipeStartPage === pages.length - 1 && curPage === pages.length - 1) {
-      wrapTo(0, 1);
+    } else if (dx < 0 && swipeStartPage === pages.length - 1 && curPage === pages.length - 1) {
+      if (bridge?.openWifiTab) { bridge.openWifiTab(); return; }
+      if (pages.length >= 2) wrapTo(0, 1);
     }
   }
 }
@@ -4689,9 +4696,10 @@ $('wake')?.querySelector('button').addEventListener('click', () => {
 // In the app, the "PC not connected" pill opens the Wi-Fi connection screen, which has Paste a pairing link: a phone that
 // is not paired yet has no other way to reach it without the overview (#988).
 $('offline')?.addEventListener('click', (e) => {
-  if (!bridge?.connectionSettings) return;
+  if (!bridge?.openWifiTab && !bridge?.connectionSettings) return;
   e.stopPropagation();
   haptic();
+  if (bridge?.openWifiTab) { bridge.openWifiTab(); return; }
   bridge.connectionSettings();
 });
 

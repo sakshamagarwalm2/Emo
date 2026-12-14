@@ -156,6 +156,37 @@ class AgentLink(private val context: Context) {
         return true
     }
 
+    /** Records a freshly discovered LAN host IP for a paired computer before switching to it. */
+    fun setFoundHost(id: String, host: String?) = synchronized(pcsLock) {
+        val clean = host?.trim()?.takeIf { it.isNotEmpty() && PairLink.isHostName(it) } ?: return@synchronized
+        if (!stillPaired(id)) return@synchronized
+        prefs.edit().putString(foundKey(id), clean).apply()
+        if (activePc()?.id == id) { preferredHost = 0; trackpadSocket.close() }
+    }
+
+    fun pairedSummaryJson(): String = synchronized(pcsLock) {
+        val active = activePc()?.id
+        return JSONArray().apply {
+            pcs.forEach { pc ->
+                val lookObj = look(pc.id)
+                val obj = JSONObject()
+                    .put("id", pc.id)
+                    .put("name", pc.name)
+                    .put("active", pc.id == active)
+                    .put("port", pc.port)
+                    .put("foundHost", prefs.getString(foundKey(pc.id), null))
+                    .put("hosts", JSONArray(addresses(pc)))
+                    .put("hasMacs", pc.macs.isNotEmpty())
+                    .put("check", pc.id.take(8).uppercase().chunked(4).joinToString(" "))
+                lookObj?.let { l ->
+                    lookIcon(l.optString("icon"))?.let { obj.put("icon", it) }
+                    lookColor(l.optString("color"))?.let { obj.put("color", it) }
+                }
+                put(obj)
+            }
+        }.toString()
+    }
+
     fun forget(id: String) = synchronized(pcsLock) {
         val rest = pcs.filter { it.id != id }
         savePcs(rest, if (activeId == id) rest.firstOrNull()?.id else activeId)
@@ -348,6 +379,141 @@ class AgentLink(private val context: Context) {
             }
         }
     } catch (_: Exception) { false }
+
+    class WifiHostResult(
+        val id: String,
+        val name: String,
+        val host: String,
+        val port: Int,
+        val paired: Boolean,
+        val active: Boolean,
+        val check: String
+    ) {
+        fun json(): JSONObject = JSONObject()
+            .put("id", id)
+            .put("name", name)
+            .put("host", host)
+            .put("port", port)
+            .put("paired", paired)
+            .put("active", active)
+            .put("check", check)
+    }
+
+    /**
+     * Scans the phone's Wi-Fi subnet(s) for all running PhoneBox/EMO desktop agents (both paired and newly
+     * installed Macs/PCs) by opening a TLS handshake and inspecting the agent's self-signed certificate subject &
+     * SHA-256 fingerprint. No tokens or credentials are ever transmitted during discovery.
+     */
+    fun scanWifiComputers(): List<WifiHostResult> {
+        val links = lanLinks()
+        val own = links.mapNotNull { it.address.hostAddress }.toSet()
+        val currentPcs = synchronized(pcsLock) { pcs.toList() }
+        val activeIdNow = synchronized(pcsLock) { activePc()?.id }
+        val pairedMap = currentPcs.associateBy { it.id.lowercase() }
+        val ports = (currentPcs.map { it.port } + 8766).distinct()
+
+        val targets = LinkedHashMap<Pair<String, Int>, android.net.Network?>()
+        for (link in links) {
+            val network = networkOwning(link)
+            val subnetHosts = searchCandidates(link.address.hostAddress ?: "", link.prefixLength, currentPcs.flatMap { it.hosts })
+                .filter { it !in own }
+            for (port in ports) {
+                for (host in subnetHosts) {
+                    targets.putIfAbsent(host to port, network)
+                }
+            }
+        }
+        for (pc in currentPcs) {
+            for (host in addresses(pc)) {
+                if (host !in own) {
+                    targets.putIfAbsent(host to pc.port, null)
+                }
+            }
+        }
+        if (targets.isEmpty()) return emptyList()
+
+        val found = java.util.concurrent.ConcurrentHashMap<String, WifiHostResult>()
+        val tm = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {}
+            override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+        }
+        val sslFactory = SSLContext.getInstance("TLS").apply { init(null, arrayOf(tm), SecureRandom()) }.socketFactory
+        val pool = Executors.newFixedThreadPool(24)
+        try {
+            val futures = targets.entries.map { (hp, network) ->
+                pool.submit {
+                    val (host, port) = hp
+                    try {
+                        java.net.Socket().use { raw ->
+                            if (network != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                runCatching { network.bindSocket(raw) }
+                            }
+                            raw.connect(java.net.InetSocketAddress(host, port), 350)
+                            (sslFactory.createSocket(raw, host, port, true) as javax.net.ssl.SSLSocket).use { s ->
+                                s.soTimeout = 1000
+                                s.startHandshake()
+                                val cert = s.session.peerCertificates.firstOrNull() as? X509Certificate ?: return@use
+                                val fp = MessageDigest.getInstance("SHA-256")
+                                    .digest(cert.encoded)
+                                    .joinToString("") { "%02x".format(it) }
+                                    .lowercase()
+                                val subject = cert.subjectX500Principal.name
+                                val cn = Regex("""CN=([^,]+)""").find(subject)?.groupValues?.get(1)?.trim().orEmpty()
+                                val known = pairedMap[fp]
+                                if (!cn.startsWith("PhoneBox agent", ignoreCase = true) && known == null) return@use
+
+                                val extractedName = Regex("""PhoneBox agent\s*\((.+)\)""", RegexOption.IGNORE_CASE)
+                                    .find(cn)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+                                val displayName = known?.name?.ifBlank { extractedName ?: "PC" } ?: (extractedName ?: host)
+                                val result = WifiHostResult(
+                                    id = fp,
+                                    name = displayName,
+                                    host = host,
+                                    port = port,
+                                    paired = known != null,
+                                    active = fp == activeIdNow,
+                                    check = fp.take(8).uppercase().chunked(4).joinToString(" ")
+                                )
+                                found.putIfAbsent(fp, result)
+                                if (known != null) {
+                                    synchronized(pcsLock) {
+                                        if (stillPaired(fp)) prefs.edit().putString(foundKey(fp), host).apply()
+                                    }
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            for (f in futures) {
+                try { f.get(4, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Exception) {}
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+
+        return found.values.sortedWith(
+            compareByDescending<WifiHostResult> { it.active }
+                .thenByDescending { it.paired }
+                .thenBy { it.name.lowercase() }
+        )
+    }
+
+    /** Parses and claims a pairing link off the main thread. Returns null on success or an error message. */
+    fun claimRawPairingLink(rawUrl: String): String? {
+        val uri = runCatching { Uri.parse(rawUrl.trim()) }.getOrNull() ?: return "Invalid pairing URL"
+        val pairing = PairLink.parse(uri)
+            ?: return "Not a valid PhoneBox/EMO pairing link"
+        return when (val err = claim(pairing)) {
+            null -> null
+            is PairFailure.CodeRejected -> "Pairing code rejected by ${err.pc}"
+            is PairFailure.WrongCertificate -> "Certificate mismatch for ${err.pc}"
+            is PairFailure.BadAnswer -> "${err.pc} returned HTTP ${err.code}"
+            is PairFailure.Unreachable -> "Could not reach ${err.pc} on Wi-Fi (${err.hosts.joinToString()})"
+        }
+    }
     private val appVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
     // Identifies this phone to the agent (several phones can show different pages): a short hash of the app-scoped
     // Android id, and the model name.

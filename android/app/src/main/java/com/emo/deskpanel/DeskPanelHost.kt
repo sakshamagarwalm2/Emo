@@ -101,6 +101,7 @@ class DeskPanelHost private constructor(private val activity: Activity) : Sensor
     @Volatile var streamListener: ((event: String, data: String) -> Unit)? = null
     @Volatile var wakeWordListener: ((type: String, active: Boolean, text: String?) -> Unit)? = null
     @Volatile var edgeSlideBackListener: (() -> Unit)? = null
+    @Volatile var openWifiTabListener: (() -> Unit)? = null
     val wakeWord: WakeWordListener by lazy {
         WakeWordListener(activity) { type, active, text ->
             wakeWordListener?.invoke(type, active, text)
@@ -551,6 +552,64 @@ class DeskPanelHost private constructor(private val activity: Activity) : Sensor
             .put("pcs", pcs)
             .toString()
     }
+
+    fun getWifiStateJson(): String {
+        val pcs = runCatching { JSONArray(link.pairedSummaryJson()) }.getOrElse { JSONArray() }
+        return JSONObject()
+            .put("route", link.route.name.lowercase())
+            .put("usbConnected", link.route == AgentLink.Route.USB)
+            .put("activeId", link.activePc()?.id)
+            .put("pcs", pcs)
+            .toString()
+    }
+
+    fun scanWifiComputersJson(): String {
+        val list = link.scanWifiComputers()
+        return JSONArray().apply { list.forEach { put(it.json()) } }.toString()
+    }
+
+    fun selectWifiComputer(id: String, foundHost: String?): Boolean {
+        if (!foundHost.isNullOrBlank()) {
+            link.setFoundHost(id, foundHost)
+        }
+        if (!PhoneNotificationListener.changeComputer { link.select(id) }) return false
+        ClipboardService.sync(appContext)
+        activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+            stream.stop()
+            if (resumed) stream.start()
+            if (hasWeb) web.reload()
+        }
+        return true
+    }
+
+    fun forgetWifiComputer(id: String): Boolean {
+        PhoneNotificationListener.changeComputer { link.forget(id); true }
+        ClipboardService.sync(appContext)
+        activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+            stream.stop()
+            if (resumed) stream.start()
+            if (hasWeb) web.reload()
+        }
+        return true
+    }
+
+    fun pairWithLink(rawUrl: String): String? {
+        val err = link.claimRawPairingLink(rawUrl)
+        if (err == null) {
+            ClipboardService.sync(appContext)
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                stream.stop()
+                if (resumed) stream.start()
+                if (hasWeb) web.reload()
+            }
+        }
+        return err
+    }
+
+    fun wakeWifiComputer(id: String): Boolean = link.wake(id)
 
     fun navigatePanelBack(): Boolean {
         if (!hasWeb || !panelVisible) return false
@@ -1131,6 +1190,7 @@ class DeskPanelHost private constructor(private val activity: Activity) : Sensor
         streamListener = null
         wakeWordListener = null
         edgeSlideBackListener = null
+        openWifiTabListener = null
         wakeWord.onDestroy()
         cancelHaVoiceRequests()
         haVoiceExecutor.shutdownNow()
@@ -1691,6 +1751,11 @@ class DeskPanelHost private constructor(private val activity: Activity) : Sensor
         @JavascriptInterface
         fun returnToEmo(key: String) {
             if (ok(key)) activity.runOnUiThread { if (!destroyed) edgeSlideBackListener?.invoke() }
+        }
+
+        @JavascriptInterface
+        fun openWifiTab(key: String) {
+            if (ok(key)) activity.runOnUiThread { if (!destroyed) openWifiTabListener?.invoke() }
         }
     }
 

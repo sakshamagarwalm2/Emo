@@ -12,7 +12,7 @@ export type EmoEmotion =
   | 'concerned';
 
 export type EmoMode = 'standby' | 'active' | 'chat';
-export type SurfaceView = 'eyes' | 'panel';
+export type SurfaceView = 'eyes' | 'panel' | 'wifi';
 export type DeskRoute = 'usb' | 'wifi' | 'none';
 
 export interface PairedPc {

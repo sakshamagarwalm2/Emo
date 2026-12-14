@@ -20,6 +20,7 @@ class DeskPanelModule(private val reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
 
     private val modelDownloader = Executors.newSingleThreadExecutor()
+    private val wifiExecutor = Executors.newSingleThreadExecutor()
     private val activeDownloads = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     override fun getName(): String = "DeskPanelModule"
@@ -34,6 +35,7 @@ class DeskPanelModule(private val reactContext: ReactApplicationContext) :
             host.streamListener = null
             host.wakeWordListener = null
             host.edgeSlideBackListener = null
+            host.openWifiTabListener = null
         }
         super.invalidate()
     }
@@ -70,6 +72,13 @@ class DeskPanelModule(private val reactContext: ReactApplicationContext) :
                         .emit("DeskPanelSlideToEmo", null)
                 }
             }
+            host.openWifiTabListener = {
+                if (reactContext.hasActiveReactInstance()) {
+                    reactContext
+                        .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                        .emit("DeskPanelOpenWifiTab", null)
+                }
+            }
         }
     }
 
@@ -87,6 +96,91 @@ class DeskPanelModule(private val reactContext: ReactApplicationContext) :
             return
         }
         promise.resolve(host.getConnectionSummaryJson())
+    }
+
+    @ReactMethod
+    fun getWifiState(promise: Promise) {
+        val host = DeskPanelHost.currentHost
+        if (host == null) {
+            promise.resolve("{\"route\":\"none\",\"usbConnected\":false,\"pcs\":[]}")
+            return
+        }
+        promise.resolve(host.getWifiStateJson())
+    }
+
+    @ReactMethod
+    fun scanWifiComputers(promise: Promise) {
+        val host = DeskPanelHost.currentHost
+        if (host == null) {
+            promise.resolve("[]")
+            return
+        }
+        wifiExecutor.execute {
+            try {
+                promise.resolve(host.scanWifiComputersJson())
+            } catch (e: Exception) {
+                promise.reject("WIFI_SCAN_FAILED", e.message, e)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun selectWifiComputer(id: String, foundHost: String?, promise: Promise) {
+        val host = DeskPanelHost.currentHost
+        if (host == null) {
+            promise.resolve(false)
+            return
+        }
+        wifiExecutor.execute {
+            try {
+                promise.resolve(host.selectWifiComputer(id, foundHost))
+            } catch (e: Exception) {
+                promise.reject("WIFI_SELECT_FAILED", e.message, e)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun forgetWifiComputer(id: String, promise: Promise) {
+        val host = DeskPanelHost.currentHost
+        if (host == null) {
+            promise.resolve(false)
+            return
+        }
+        wifiExecutor.execute {
+            promise.resolve(host.forgetWifiComputer(id))
+        }
+    }
+
+    @ReactMethod
+    fun pairWithLink(rawUrl: String, promise: Promise) {
+        val host = DeskPanelHost.currentHost
+        if (host == null) {
+            promise.reject("NO_HOST", "Panel host unavailable")
+            return
+        }
+        wifiExecutor.execute {
+            try {
+                val err = host.pairWithLink(rawUrl)
+                if (err == null) promise.resolve(true)
+                else promise.reject("PAIR_FAILED", err)
+            } catch (e: Exception) {
+                promise.reject("PAIR_FAILED", e.message, e)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun wakeWifiComputer(id: String, promise: Promise) {
+        val host = DeskPanelHost.currentHost
+        promise.resolve(host?.wakeWifiComputer(id) == true)
+    }
+
+    @ReactMethod
+    fun getClipboardText(promise: Promise) {
+        val cm = reactContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        val text = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(reactContext)?.toString()
+        promise.resolve(text ?: "")
     }
 
     @ReactMethod

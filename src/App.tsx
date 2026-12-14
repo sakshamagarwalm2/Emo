@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { EyeDisplay } from './components/EyeDisplay';
 import { DeskPanelView } from './components/DeskPanelView';
+import { WifiComputersView } from './components/WifiComputersView';
 import { AgentSocketServer } from './services/AgentSocketServer';
 import { DeskPanelBridge } from './services/DeskPanelBridge';
 import { LocalLLMService } from './services/LocalLLMService';
@@ -46,7 +47,8 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     DeskPanelBridge.getInstance().setPanelVisible(surfaceView === 'panel');
-    slideX.value = withSpring(surfaceView === 'panel' ? -width : 0, {
+    const targetX = surfaceView === 'wifi' ? -width * 2 : surfaceView === 'panel' ? -width : 0;
+    slideX.value = withSpring(targetX, {
       damping: 20,
       stiffness: 180,
       mass: 0.85,
@@ -55,6 +57,10 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (surfaceView === 'wifi') {
+        setSurfaceView('panel');
+        return true;
+      }
       if (surfaceView === 'panel') {
         setSurfaceView('eyes');
         return true;
@@ -72,7 +78,7 @@ export const App: React.FC = () => {
     <SafeAreaView style={styles.safeArea}>
       <StatusBar hidden barStyle="light-content" backgroundColor="#000000" />
       <View style={styles.viewport}>
-        <Animated.View style={[styles.sliderTrack, { width: width * 2, height }, sliderStyle]}>
+        <Animated.View style={[styles.sliderTrack, { width: width * 3, height }, sliderStyle]}>
           {/* Slide 0: Clean Cute EMO Desk Pet */}
           <View style={[styles.slidePage, { width, height }]}>
             <EyeDisplay />
@@ -81,6 +87,11 @@ export const App: React.FC = () => {
           {/* Slide 1: Full PhoneBox Desk Panel (163 widgets, 33 templates) */}
           <View style={[styles.slidePage, { width, height }]}>
             <DeskPanelView />
+          </View>
+
+          {/* Slide 2 (Last Tab): Wi-Fi Computers Scanner & Switcher */}
+          <View style={[styles.slidePage, { width, height }]}>
+            <WifiComputersView />
           </View>
         </Animated.View>
       </View>

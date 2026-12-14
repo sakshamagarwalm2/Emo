@@ -4,11 +4,40 @@ import { DeskRoute, PairedPc, useEmoStore } from '../state/useEmoStore';
 interface DeskPanelNativeModule {
   bindStream: () => Promise<boolean>;
   getConnectionSummary: () => Promise<string>;
+  getWifiState: () => Promise<string>;
+  scanWifiComputers: () => Promise<string>;
+  selectWifiComputer: (id: string, foundHost: string | null) => Promise<boolean>;
+  forgetWifiComputer: (id: string) => Promise<boolean>;
+  pairWithLink: (rawUrl: string) => Promise<boolean>;
+  wakeWifiComputer: (id: string) => Promise<boolean>;
+  getClipboardText: () => Promise<string>;
   openConnectionSettings: () => void;
   pastePairingLink: () => void;
   openBridgeSettings: () => void;
   setPanelVisible: (visible: boolean) => void;
   navigatePanelBack: () => Promise<boolean>;
+}
+
+export interface WifiComputerEntry {
+  id: string;
+  name: string;
+  active: boolean;
+  paired: boolean;
+  host?: string;
+  foundHost?: string | null;
+  hosts?: string[];
+  port?: number;
+  hasMacs?: boolean;
+  check?: string;
+  icon?: string;
+  color?: string;
+}
+
+export interface WifiStateSnapshot {
+  route: DeskRoute;
+  usbConnected: boolean;
+  activeId?: string | null;
+  pcs: WifiComputerEntry[];
 }
 
 const NativeDeskPanel: DeskPanelNativeModule | undefined = NativeModules.DeskPanelModule;
@@ -27,6 +56,7 @@ export class DeskPanelBridge {
   private static instance: DeskPanelBridge;
   private subscription: EmitterSubscription | null = null;
   private slideSub: EmitterSubscription | null = null;
+  private wifiTabSub: EmitterSubscription | null = null;
   private lastApprovalCount = 0;
   private lastActiveSessionIds = new Set<string>();
 
@@ -51,6 +81,9 @@ export class DeskPanelBridge {
       this.slideSub = emitter.addListener('DeskPanelSlideToEmo', () => {
         useEmoStore.getState().setSurfaceView('eyes');
       });
+      this.wifiTabSub = emitter.addListener('DeskPanelOpenWifiTab', () => {
+        useEmoStore.getState().setSurfaceView('wifi');
+      });
     }
   }
 
@@ -59,6 +92,8 @@ export class DeskPanelBridge {
     this.subscription = null;
     this.slideSub?.remove();
     this.slideSub = null;
+    this.wifiTabSub?.remove();
+    this.wifiTabSub = null;
   }
 
   public setPanelVisible(visible: boolean): void {
@@ -80,6 +115,60 @@ export class DeskPanelBridge {
   public async navigatePanelBack(): Promise<boolean> {
     if (!NativeDeskPanel) return false;
     return NativeDeskPanel.navigatePanelBack();
+  }
+
+  public async getWifiState(): Promise<WifiStateSnapshot> {
+    if (!NativeDeskPanel?.getWifiState) {
+      return { route: 'none', usbConnected: false, pcs: [] };
+    }
+    const raw = await NativeDeskPanel.getWifiState();
+    const parsed = JSON.parse(raw) as WifiStateSnapshot;
+    return {
+      route: parsed.route === 'usb' || parsed.route === 'wifi' ? parsed.route : 'none',
+      usbConnected: !!parsed.usbConnected,
+      activeId: parsed.activeId ?? null,
+      pcs: Array.isArray(parsed.pcs)
+        ? parsed.pcs.map((p) => ({ ...p, paired: true }))
+        : [],
+    };
+  }
+
+  public async scanWifiComputers(): Promise<WifiComputerEntry[]> {
+    if (!NativeDeskPanel?.scanWifiComputers) return [];
+    const raw = await NativeDeskPanel.scanWifiComputers();
+    const parsed = JSON.parse(raw) as WifiComputerEntry[];
+    return Array.isArray(parsed) ? parsed : [];
+  }
+
+  public async selectWifiComputer(id: string, foundHost: string | null = null): Promise<boolean> {
+    if (!NativeDeskPanel?.selectWifiComputer) return false;
+    const ok = await NativeDeskPanel.selectWifiComputer(id, foundHost);
+    if (ok) await this.refreshConnectionSummary();
+    return ok;
+  }
+
+  public async forgetWifiComputer(id: string): Promise<boolean> {
+    if (!NativeDeskPanel?.forgetWifiComputer) return false;
+    const ok = await NativeDeskPanel.forgetWifiComputer(id);
+    if (ok) await this.refreshConnectionSummary();
+    return ok;
+  }
+
+  public async pairWithLink(rawUrl: string): Promise<boolean> {
+    if (!NativeDeskPanel?.pairWithLink) return false;
+    const ok = await NativeDeskPanel.pairWithLink(rawUrl);
+    if (ok) await this.refreshConnectionSummary();
+    return ok;
+  }
+
+  public async wakeWifiComputer(id: string): Promise<boolean> {
+    if (!NativeDeskPanel?.wakeWifiComputer) return false;
+    return NativeDeskPanel.wakeWifiComputer(id);
+  }
+
+  public async getClipboardText(): Promise<string> {
+    if (!NativeDeskPanel?.getClipboardText) return '';
+    return NativeDeskPanel.getClipboardText();
   }
 
   public async refreshConnectionSummary(): Promise<void> {
