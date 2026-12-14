@@ -10,9 +10,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PhoneBoxAgent</AssemblyName>
     <RootNamespace>PhoneBox.Agent</RootNamespace>
-    <Product>PhoneBox</Product>
-    <Company>PhoneBox</Company>
-    <Description>PhoneBox desktop agent: feeds the PhoneBox Android desk panel over USB or Wi-Fi.</Description>
+    <Product>EMO Dock Agent</Product>
+    <Company>EMO Dock</Company>
+    <Description>EMO Dock desktop agent: feeds the EMO StandBy desk panel over USB or Wi-Fi.</Description>
     <Version>0.11.3</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- a background app on a desktop: the Web SDK's server GC keeps a heap per core, gigabytes on a 10-core Mac (#1048) -->

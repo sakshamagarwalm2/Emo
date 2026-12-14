@@ -62,7 +62,7 @@ export const WifiComputersView: React.FC = () => {
       setScanned(found);
       if (found.length === 0) {
         setStatusMsg(
-          'No PhoneBox agents found on this Wi-Fi. Enable Wi-Fi access in Settings (http://127.0.0.1:8765) on your Mac/PC and restart PhoneBoxAgent.'
+          'No EMO Dock Agents found on this Wi-Fi. Enable Wi-Fi access in Settings (http://127.0.0.1:8765) on your Mac/PC and restart EMO Dock Agent.'
         );
       } else {
         setStatusMsg(`Found ${found.length} computer${found.length === 1 ? '' : 's'} on this Wi-Fi network.`);
@@ -354,7 +354,7 @@ export const WifiComputersView: React.FC = () => {
             {pairTargetName ? `PAIR ${pairTargetName.toUpperCase()} OVER WI-FI` : 'PAIR A MAC OR PC ON WI-FI'}
           </Text>
           <Text style={styles.pairHelp}>
-            On your Mac Mini or PC: enable Wi-Fi in Settings (http://127.0.0.1:8765), restart PhoneBoxAgent, copy the Wi-Fi pairing link, or plug USB in once.
+            On your Mac Mini or PC: enable Wi-Fi in Settings (http://127.0.0.1:8765), restart EMO Dock Agent, copy the Wi-Fi pairing link, or plug USB in once.
           </Text>
           <View style={styles.pairRow}>
             <TextInput

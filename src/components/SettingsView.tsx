@@ -224,7 +224,7 @@ export const SettingsView: React.FC = () => {
 
           {section === 'pc' && (
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Windows & Mac Mini PhoneBox Dock</Text>
+              <Text style={styles.cardTitle}>Windows & Mac Mini — EMO Dock Agent</Text>
               <Text style={styles.hint}>
                 Manage Wi-Fi computers, scan LAN for your Mac Mini, or open PhoneBridge notification settings.
               </Text>

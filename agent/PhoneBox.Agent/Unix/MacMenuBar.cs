@@ -262,7 +262,7 @@ internal static class MacMenuBar
         var app = UpdateService.BundleDir(AppContext.BaseDirectory);
         return
         [
-            new("PhoneBox " + AppPaths.Version),
+            new("EMO Dock Agent " + AppPaths.Version),
             new("Waiting for a phone…", DynamicTitle: () => PhoneTitle(ApprovalStore.LinkVia(adb.Connected))),
             MenuEntry.Separator,
             new("Open Settings", () => Open(settingsUrl), Key: ","),
@@ -279,7 +279,7 @@ internal static class MacMenuBar
                 DynamicTitle: () => MacLoginItem.OtherLoginItem ? "Start at Login (set up by setup.sh)" : "Start at Login",
                 Checked: () => MacLoginItem.Enabled || MacLoginItem.OtherLoginItem, Enabled: () => app is not null && !MacLoginItem.OtherLoginItem),
             MenuEntry.Separator,
-            new("Quit PhoneBox", () => { _quitting = true; life.StopApplication(); }, Key: "q"),
+            new("Quit EMO Dock Agent", () => { _quitting = true; life.StopApplication(); }, Key: "q"),
         ];
     }
 
