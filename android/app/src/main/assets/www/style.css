@@ -62,8 +62,8 @@ body::before {
   position: fixed;
   top: 0; right: 0; bottom: 0; left: 0;
   background:
-    radial-gradient(60% 80% at 78% 30%, rgba(var(--ambient), 0.16), transparent 70%),
-    radial-gradient(50% 60% at 10% 100%, rgba(var(--ambient), 0.06), transparent 70%);
+    linear-gradient(rgba(5, 7, 14, 0.54), rgba(5, 7, 14, 0.72)),
+    url("./dock-bg.jpg") center / cover no-repeat;
   transition: background 1.2s ease;
   pointer-events: none;
 }

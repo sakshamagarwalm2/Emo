@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { DeskPanelBridge } from '../../services/DeskPanelBridge';
-import { formatClockParts, formatTemperature, getAllSlides, useStandbyStore } from '../../state/useStandbyStore';
-import { CLOCK_FONTS, STANDBY_COLORS } from '../../theme/standbyTokens';
+import {
+  formatClockParts,
+  formatTemperature,
+  getAllSlides,
+  useStandbyStore,
+} from '../../state/useStandbyStore';
+import { CLOCK_FONTS } from '../../theme/standbyTokens';
 
 export const PhotoSlidesView: React.FC = () => {
   const subIndex = useStandbyStore((s) => s.subIndexByCategory.photos ?? 0);
@@ -14,8 +18,6 @@ export const PhotoSlidesView: React.FC = () => {
   const battery = useStandbyStore((s) => s.battery);
   const telemetry = useStandbyStore((s) => s.deskTelemetry);
   const tempUnit = useStandbyStore((s) => s.tempUnit);
-  const chromeVisible = useStandbyStore((s) => s.chromeVisible);
-  const openCustomizationSheet = useStandbyStore((s) => s.openCustomizationSheet);
 
   const slides = useMemo(() => getAllSlides(), [customPhotos]);
   const [slideIdx, setSlideIdx] = useState(0);
@@ -39,21 +41,28 @@ export const PhotoSlidesView: React.FC = () => {
   const font = CLOCK_FONTS.find((f) => f.id === clockFontId) || CLOCK_FONTS[0];
   const pcTemp = telemetry.cpuTemp ?? telemetry.gpuTemp ?? null;
 
+  const imgSrc = (item: typeof currentSlide) =>
+    item.source ? item.source : { uri: item.uri || '' };
+
   if (subIndex === 1) {
     // Polaroid Multi-Photo Collage (Screenshot 03 Photo Slides #2)
     const picA = slides[0];
     const picB = slides[1 % slides.length];
     const picC = slides[2 % slides.length];
     return (
-      <View style={styles.collageRoot}>
+      <TouchableOpacity
+        style={styles.collageRoot}
+        activeOpacity={0.95}
+        onPress={() => setSlideIdx((prev) => (prev + 1) % slides.length)}
+      >
         <View style={[styles.polaroid, { transform: [{ rotate: '-8deg' }], left: 60 }]}>
-          <Image source={{ uri: picB.uri }} style={styles.polaroidImg} resizeMode="cover" />
+          <Image source={imgSrc(picB)} style={styles.polaroidImg} resizeMode="cover" />
         </View>
         <View style={[styles.polaroid, { transform: [{ rotate: '6deg' }], right: 70 }]}>
-          <Image source={{ uri: picC.uri }} style={styles.polaroidImg} resizeMode="cover" />
+          <Image source={imgSrc(picC)} style={styles.polaroidImg} resizeMode="cover" />
         </View>
         <View style={[styles.polaroid, styles.polaroidCenter]}>
-          <Image source={{ uri: picA.uri }} style={styles.polaroidImg} resizeMode="cover" />
+          <Image source={imgSrc(picA)} style={styles.polaroidImg} resizeMode="cover" />
         </View>
 
         <View style={styles.collageCorner}>
@@ -64,19 +73,23 @@ export const PhotoSlidesView: React.FC = () => {
             {now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
           </Text>
         </View>
-      </View>
+      </TouchableOpacity>
     );
   }
 
-  // Sub-mode 0: Fullscreen Wallpaper Slideshow + Outlined Bottom-Left Clock (Screenshot 04)
+  // Sub-mode 0: Clean Fullscreen Aesthetic Slideshow + Bottom-Left Clock (Screenshot 04)
   return (
-    <View style={styles.fullRoot}>
+    <TouchableOpacity
+      style={styles.fullRoot}
+      activeOpacity={0.98}
+      onPress={() => setSlideIdx((prev) => (prev + 1) % slides.length)}
+    >
       {currentSlide && (
-        <Image source={{ uri: currentSlide.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        <Image source={imgSrc(currentSlide)} style={StyleSheet.absoluteFill} resizeMode="cover" />
       )}
-      <View style={styles.bottomScrim} />
+      <View style={styles.bottomScrim} pointerEvents="none" />
 
-      <View style={styles.overlayBottom}>
+      <View style={styles.overlayBottom} pointerEvents="none">
         <View style={styles.clockGroup}>
           <Text
             style={[
@@ -108,30 +121,7 @@ export const PhotoSlidesView: React.FC = () => {
           </Text>
         </View>
       </View>
-
-      {chromeVisible && (
-        <View style={styles.photoControls}>
-          <TouchableOpacity
-            style={styles.photoBtn}
-            onPress={() => setSlideIdx((prev) => (prev + 1) % slides.length)}
-          >
-            <Text style={styles.photoBtnText}>Next Slide</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.photoBtn}
-            onPress={() => DeskPanelBridge.getInstance().pickLocalPhotos()}
-          >
-            <Text style={styles.photoBtnText}>+ Gallery</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.photoBtn}
-            onPress={() => openCustomizationSheet('options')}
-          >
-            <Text style={styles.photoBtnText}>URL / Pinterest</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-    </View>
+    </TouchableOpacity>
   );
 };
 
@@ -146,8 +136,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: '45%',
-    backgroundColor: 'rgba(0, 0, 0, 0.42)',
+    height: '46%',
+    backgroundColor: 'rgba(0, 0, 0, 0.44)',
   },
   overlayBottom: {
     flexDirection: 'row',
@@ -160,7 +150,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   outlineTime: {
-    color: 'rgba(255, 255, 255, 0.92)',
+    color: 'rgba(255, 255, 255, 0.94)',
     fontSize: 78,
     letterSpacing: -2,
     textShadowColor: 'rgba(0,0,0,0.85)',
@@ -188,26 +178,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textShadowColor: 'rgba(0,0,0,0.85)',
     textShadowRadius: 6,
-  },
-  photoControls: {
-    position: 'absolute',
-    right: 28,
-    bottom: 24,
-    flexDirection: 'row',
-    gap: 8,
-  },
-  photoBtn: {
-    backgroundColor: 'rgba(20, 22, 30, 0.85)',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: STANDBY_COLORS.borderSubtle,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  photoBtnText: {
-    color: '#F3F4F6',
-    fontSize: 12,
-    fontWeight: '600',
   },
   collageRoot: {
     flex: 1,

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { AUDIO_RADIOS, extractYoutubeId, VIDEO_RADIOS, VibeChannel } from '../../data/curatedMedia';
 import { DeskPanelBridge } from '../../services/DeskPanelBridge';
 import { HapticService } from '../../services/HapticService';
@@ -132,6 +132,13 @@ export const ThemeCustomizationSheet: React.FC = () => {
                     ]}
                     onPress={() => pickVibe(v)}
                   >
+                    {v.thumbSource && (
+                      <Image
+                        source={v.thumbSource}
+                        style={[StyleSheet.absoluteFill, { borderRadius: 12, opacity: 0.48 }]}
+                        resizeMode="cover"
+                      />
+                    )}
                     <Text style={styles.mediaPlayTag}>▶</Text>
                     <Text style={styles.mediaTitle} numberOfLines={2}>
                       {v.title}

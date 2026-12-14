@@ -1,8 +1,11 @@
+import { ImageSourcePropType } from 'react-native';
+
 export interface PhotoSlideItem {
   id: string;
   title: string;
   subtitle: string;
-  uri: string;
+  source?: ImageSourcePropType;
+  uri?: string;
   isCustom?: boolean;
 }
 
@@ -14,7 +17,7 @@ export interface VibeChannel {
   videoId?: string;
   audioPreset?: 'lofi' | 'white' | 'pink' | 'brown' | 'rain' | 'ocean';
   thumbColor: string;
-  thumbUri?: string;
+  thumbSource?: ImageSourcePropType;
 }
 
 export interface QuoteItem {
@@ -52,36 +55,63 @@ export const MODE_CATEGORIES: ModeCategoryMeta[] = [
   { id: 'wifi', label: 'Wi-Fi', shortLabel: 'Wi-Fi', subCount: 1 },
 ];
 
+const WP_STAR_TRAILS = require('../assets/wallpapers/star_trails.jpg');
+const WP_PURPLE_MIST = require('../assets/wallpapers/purple_mist.jpg');
+const WP_COZY_CITY = require('../assets/wallpapers/cozy_city.jpg');
+const WP_DESK_MOOD = require('../assets/wallpapers/desk_mood.jpg');
+const WP_TWILIGHT_RIDGE = require('../assets/wallpapers/twilight_ridge.jpg');
+const WP_MOUNTAIN_DUSK = require('../assets/wallpapers/mountain_dusk.jpg');
+const WP_MISTY_FOREST = require('../assets/wallpapers/misty_forest.jpg');
+const WP_OCEAN_NIGHT = require('../assets/wallpapers/ocean_night.jpg');
+
 export const CURATED_WALLPAPERS: PhotoSlideItem[] = [
   {
     id: 'star_trails',
-    title: 'Night Sky Observatory',
-    subtitle: 'Deep Milky Way landscape',
-    uri: 'file:///android_asset/wallpapers/star_trails.jpg',
+    title: 'Milky Way Sky',
+    subtitle: 'Night Sky Observatory',
+    source: WP_STAR_TRAILS,
+  },
+  {
+    id: 'purple_mist',
+    title: 'Midnight Bloom',
+    subtitle: 'Deep Violet Botanical',
+    source: WP_PURPLE_MIST,
   },
   {
     id: 'cozy_city',
-    title: 'Late Night City Glow',
-    subtitle: 'Ambient urban street lights',
-    uri: 'file:///android_asset/wallpapers/cozy_city.jpg',
+    title: 'Neon Night Lights',
+    subtitle: 'Urban City Glow',
+    source: WP_COZY_CITY,
+  },
+  {
+    id: 'desk_mood',
+    title: 'Minimal Studio Desk',
+    subtitle: 'Aesthetic Workspace',
+    source: WP_DESK_MOOD,
+  },
+  {
+    id: 'twilight_ridge',
+    title: 'Alpine Lake Dusk',
+    subtitle: 'Calm Dusk Horizon',
+    source: WP_TWILIGHT_RIDGE,
   },
   {
     id: 'mountain_dusk',
-    title: 'Alpine Horizon',
-    subtitle: 'Quiet twilight peaks',
-    uri: 'file:///android_asset/wallpapers/mountain_dusk.jpg',
+    title: 'Snow Peaks',
+    subtitle: 'High Altitude Ridge',
+    source: WP_MOUNTAIN_DUSK,
   },
   {
     id: 'misty_forest',
-    title: 'Emerald Mist',
-    subtitle: 'Calm pine woodland',
-    uri: 'file:///android_asset/wallpapers/misty_forest.jpg',
+    title: 'Emerald Woodlands',
+    subtitle: 'Pacific Pine Bay',
+    source: WP_MISTY_FOREST,
   },
   {
     id: 'ocean_night',
     title: 'Silent Tide',
-    subtitle: 'Minimalist ocean waves',
-    uri: 'file:///android_asset/wallpapers/ocean_night.jpg',
+    subtitle: 'Clear Blue Cove',
+    source: WP_OCEAN_NIGHT,
   },
 ];
 
@@ -93,7 +123,7 @@ export const VIDEO_RADIOS: VibeChannel[] = [
     kind: 'youtube',
     videoId: 'jfKfPfyJRdk',
     thumbColor: '#3B2C52',
-    thumbUri: 'file:///android_asset/wallpapers/cozy_city.jpg',
+    thumbSource: WP_COZY_CITY,
   },
   {
     id: 'synthwave-chill',
@@ -102,7 +132,7 @@ export const VIDEO_RADIOS: VibeChannel[] = [
     kind: 'youtube',
     videoId: '4xDzrJKXOOY',
     thumbColor: '#2E1F47',
-    thumbUri: 'file:///android_asset/wallpapers/star_trails.jpg',
+    thumbSource: WP_PURPLE_MIST,
   },
   {
     id: 'best-lofi-mix',
@@ -111,7 +141,7 @@ export const VIDEO_RADIOS: VibeChannel[] = [
     kind: 'youtube',
     videoId: 'n61ULEU7CO0',
     thumbColor: '#1E2D3B',
-    thumbUri: 'file:///android_asset/wallpapers/mountain_dusk.jpg',
+    thumbSource: WP_STAR_TRAILS,
   },
   {
     id: 'jellyfish-cam',
@@ -120,7 +150,7 @@ export const VIDEO_RADIOS: VibeChannel[] = [
     kind: 'youtube',
     videoId: 'goBh1cHSVN4',
     thumbColor: '#0A2540',
-    thumbUri: 'file:///android_asset/wallpapers/ocean_night.jpg',
+    thumbSource: WP_OCEAN_NIGHT,
   },
   {
     id: 'nasa-earth',
@@ -129,7 +159,7 @@ export const VIDEO_RADIOS: VibeChannel[] = [
     kind: 'youtube',
     videoId: 'sdqmf-ZuWJ4',
     thumbColor: '#111827',
-    thumbUri: 'file:///android_asset/wallpapers/star_trails.jpg',
+    thumbSource: WP_TWILIGHT_RIDGE,
   },
 ];
 

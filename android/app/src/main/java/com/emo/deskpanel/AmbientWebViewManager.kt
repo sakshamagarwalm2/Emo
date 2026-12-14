@@ -47,7 +47,7 @@ class AmbientWebViewManager : SimpleViewManager<AmbientWebViewManager.AmbientCon
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
-                addView(this)
+                this@AmbientContainer.addView(this)
                 web = this
             }
         }
