@@ -1,5 +1,12 @@
 import { NativeEventEmitter, NativeModules, EmitterSubscription } from 'react-native';
-import { DeskRoute, PairedPc, useEmoStore } from '../state/useEmoStore';
+import {
+  DeskRoute,
+  PairedPc,
+  PhoneMediaState,
+  useStandbyStore,
+  WeatherForecast,
+} from '../state/useStandbyStore';
+import { PhotoSlideItem } from '../data/curatedMedia';
 
 interface DeskPanelNativeModule {
   bindStream: () => Promise<boolean>;
@@ -16,7 +23,18 @@ interface DeskPanelNativeModule {
   openBridgeSettings: () => void;
   setPanelVisible: (visible: boolean) => void;
   navigatePanelBack: () => Promise<boolean>;
+
+  getDeviceStatus: () => Promise<string>;
+  getPhoneMediaSnapshot: () => Promise<string>;
+  controlPhoneMedia: (action: string) => Promise<boolean>;
+  fetchWeather: (lat: number, lon: number, unit: string) => Promise<string>;
+  listSavedPhotos: () => Promise<string>;
+  deleteSavedPhoto: (uri: string) => Promise<boolean>;
+  downloadWallpaper: (url: string, nameHint: string) => Promise<string>;
+  pickLocalPhotos: () => Promise<string>;
 }
+
+const NativeDeskPanel: DeskPanelNativeModule | undefined = NativeModules.DeskPanelModule;
 
 export interface WifiComputerEntry {
   id: string;
@@ -40,25 +58,22 @@ export interface WifiStateSnapshot {
   pcs: WifiComputerEntry[];
 }
 
-const NativeDeskPanel: DeskPanelNativeModule | undefined = NativeModules.DeskPanelModule;
-
 interface StreamPayload {
   event: string;
   data: string;
 }
 
 /**
- * Bridges PhoneBox's native AgentLink / AgentStream SSE connection into EMO's
- * global Zustand store so EMO's eyes, captions, and toast alerts react to desktop
- * agent telemetry, notifications, and AI coding session prompts in real time.
+ * Bridges PhoneBox desktop telemetry (Windows / Mac Mini), Android hardware sensors,
+ * phone media playback, Open-Meteo daylight/weather, and local/Pinterest photo slides.
  */
 export class DeskPanelBridge {
   private static instance: DeskPanelBridge;
   private subscription: EmitterSubscription | null = null;
   private slideSub: EmitterSubscription | null = null;
   private wifiTabSub: EmitterSubscription | null = null;
-  private lastApprovalCount = 0;
-  private lastActiveSessionIds = new Set<string>();
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private weatherTimer: ReturnType<typeof setInterval> | null = null;
 
   public static getInstance(): DeskPanelBridge {
     if (!DeskPanelBridge.instance) {
@@ -71,7 +86,12 @@ export class DeskPanelBridge {
     if (!NativeDeskPanel) return;
 
     await NativeDeskPanel.bindStream();
-    await this.refreshConnectionSummary();
+    await Promise.all([
+      this.refreshConnectionSummary(),
+      this.refreshDeviceAndMedia(),
+      this.refreshWeather(),
+      this.refreshCustomPhotos(),
+    ]);
 
     if (!this.subscription) {
       const emitter = new NativeEventEmitter(NativeModules.DeskPanelModule);
@@ -79,11 +99,22 @@ export class DeskPanelBridge {
         this.handleStreamEvent(payload.event, payload.data);
       });
       this.slideSub = emitter.addListener('DeskPanelSlideToEmo', () => {
-        useEmoStore.getState().setSurfaceView('eyes');
+        useStandbyStore.getState().setActiveCategory('dashboards');
       });
       this.wifiTabSub = emitter.addListener('DeskPanelOpenWifiTab', () => {
-        useEmoStore.getState().setSurfaceView('wifi');
+        useStandbyStore.getState().setActiveCategory('wifi');
       });
+    }
+
+    if (!this.pollTimer) {
+      this.pollTimer = setInterval(() => {
+        this.refreshDeviceAndMedia();
+      }, 4000);
+    }
+    if (!this.weatherTimer) {
+      this.weatherTimer = setInterval(() => {
+        this.refreshWeather();
+      }, 10 * 60_000);
     }
   }
 
@@ -94,6 +125,10 @@ export class DeskPanelBridge {
     this.slideSub = null;
     this.wifiTabSub?.remove();
     this.wifiTabSub = null;
+    if (this.pollTimer) clearInterval(this.pollTimer);
+    if (this.weatherTimer) clearInterval(this.weatherTimer);
+    this.pollTimer = null;
+    this.weatherTimer = null;
   }
 
   public setPanelVisible(visible: boolean): void {
@@ -117,6 +152,116 @@ export class DeskPanelBridge {
     return NativeDeskPanel.navigatePanelBack();
   }
 
+  public async refreshDeviceAndMedia(): Promise<void> {
+    if (!NativeDeskPanel) return;
+    const store = useStandbyStore.getState();
+    try {
+      const rawBat = await NativeDeskPanel.getDeviceStatus();
+      const b = JSON.parse(rawBat) as { level?: number; plugged?: boolean; watts?: number | null };
+      store.setBattery({
+        level: typeof b.level === 'number' ? b.level : 100,
+        plugged: !!b.plugged,
+        watts: typeof b.watts === 'number' ? b.watts : null,
+      });
+    } catch {
+      // ignore
+    }
+
+    try {
+      const rawMedia = await NativeDeskPanel.getPhoneMediaSnapshot();
+      if (!rawMedia || rawMedia === 'null') {
+        store.setPhoneMedia(null);
+      } else {
+        const m = JSON.parse(rawMedia) as PhoneMediaState;
+        store.setPhoneMedia(m?.title ? m : null);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  public async controlPhoneMedia(action: 'playPause' | 'next' | 'prev'): Promise<void> {
+    if (!NativeDeskPanel?.controlPhoneMedia) return;
+    await NativeDeskPanel.controlPhoneMedia(action);
+    setTimeout(() => this.refreshDeviceAndMedia(), 300);
+  }
+
+  public async refreshWeather(lat = 28.6139, lon = 77.2090, cityLabel = 'Local'): Promise<void> {
+    if (!NativeDeskPanel?.fetchWeather) return;
+    try {
+      const raw = await NativeDeskPanel.fetchWeather(lat, lon, 'celsius');
+      const d = JSON.parse(raw) as Record<string, any>;
+      const cur = d.current || {};
+      const daily = d.daily || {};
+      const hr = d.hourly || {};
+      const hourly: WeatherForecast['hourly'] = [];
+      if (Array.isArray(hr.time)) {
+        for (let i = 0; i < Math.min(6, hr.time.length); i++) {
+          hourly.push({
+            time: String(hr.time[i]).slice(11, 16),
+            tempC: Number(hr.temperature_2m?.[i] ?? 0),
+            code: Number(hr.weather_code?.[i] ?? 0),
+            isDay: hr.is_day?.[i] !== 0,
+          });
+        }
+      }
+      useStandbyStore.getState().setWeather({
+        tempC: Number(cur.temperature_2m ?? 0),
+        apparentC: Number(cur.apparent_temperature ?? cur.temperature_2m ?? 0),
+        code: Number(cur.weather_code ?? 0),
+        isDay: cur.is_day !== 0,
+        humidity: Number(cur.relative_humidity_2m ?? 0),
+        maxC: Number(daily.temperature_2m_max?.[0] ?? cur.temperature_2m ?? 0),
+        minC: Number(daily.temperature_2m_min?.[0] ?? cur.temperature_2m ?? 0),
+        sunriseIso: daily.sunrise?.[0],
+        sunsetIso: daily.sunset?.[0],
+        hourly,
+        cityLabel,
+      });
+    } catch {
+      // Keep prior forecast if offline
+    }
+  }
+
+  public async refreshCustomPhotos(): Promise<PhotoSlideItem[]> {
+    if (!NativeDeskPanel?.listSavedPhotos) return [];
+    try {
+      const raw = await NativeDeskPanel.listSavedPhotos();
+      const uris = JSON.parse(raw) as string[];
+      const items: PhotoSlideItem[] = Array.isArray(uris)
+        ? uris.map((uri, idx) => ({
+            id: `custom-${idx}-${uri.slice(-10)}`,
+            title: 'Custom Slide',
+            subtitle: 'Saved photo',
+            uri,
+            isCustom: true,
+          }))
+        : [];
+      useStandbyStore.getState().setCustomPhotos(items);
+      return items;
+    } catch {
+      return [];
+    }
+  }
+
+  public async pickLocalPhotos(): Promise<PhotoSlideItem[]> {
+    if (!NativeDeskPanel?.pickLocalPhotos) return [];
+    await NativeDeskPanel.pickLocalPhotos();
+    return this.refreshCustomPhotos();
+  }
+
+  public async downloadWallpaper(url: string, label = 'Custom'): Promise<PhotoSlideItem[]> {
+    if (!NativeDeskPanel?.downloadWallpaper) return [];
+    await NativeDeskPanel.downloadWallpaper(url, label);
+    return this.refreshCustomPhotos();
+  }
+
+  public async deleteSavedPhoto(uri: string): Promise<PhotoSlideItem[]> {
+    if (!NativeDeskPanel?.deleteSavedPhoto) return [];
+    await NativeDeskPanel.deleteSavedPhoto(uri);
+    return this.refreshCustomPhotos();
+  }
+
   public async getWifiState(): Promise<WifiStateSnapshot> {
     if (!NativeDeskPanel?.getWifiState) {
       return { route: 'none', usbConnected: false, pcs: [] };
@@ -127,9 +272,7 @@ export class DeskPanelBridge {
       route: parsed.route === 'usb' || parsed.route === 'wifi' ? parsed.route : 'none',
       usbConnected: !!parsed.usbConnected,
       activeId: parsed.activeId ?? null,
-      pcs: Array.isArray(parsed.pcs)
-        ? parsed.pcs.map((p) => ({ ...p, paired: true }))
-        : [],
+      pcs: Array.isArray(parsed.pcs) ? parsed.pcs.map((p) => ({ ...p, paired: true })) : [],
     };
   }
 
@@ -178,14 +321,16 @@ export class DeskPanelBridge {
       const parsed = JSON.parse(raw) as { route?: string; pcs?: PairedPc[] };
       const route: DeskRoute =
         parsed.route === 'usb' || parsed.route === 'wifi' ? parsed.route : 'none';
-      useEmoStore.getState().setDeskConnection(route, Array.isArray(parsed.pcs) ? parsed.pcs : []);
+      useStandbyStore
+        .getState()
+        .setDeskConnection(route, Array.isArray(parsed.pcs) ? parsed.pcs : []);
     } catch {
-      // Ignore malformed native summary
+      // ignore
     }
   }
 
   public handleStreamEvent(event: string, rawData: string): void {
-    const store = useEmoStore.getState();
+    const store = useStandbyStore.getState();
 
     if (event === 'open') {
       try {
@@ -213,95 +358,25 @@ export class DeskPanelBridge {
     }
 
     if (event === 'state') {
-      const approvals = Array.isArray(data.approvals) ? data.approvals : [];
-      const sessions = Array.isArray(data.sessions) ? data.sessions : [];
-      const activeSessions = sessions.filter(
-        (s: any) => s && (s.state === 'working' || s.state === 'running' || s.busy === true)
-      );
-      const pc = data.pc && typeof data.pc === 'object' ? data.pc : data;
-      const ramPct =
-        typeof pc.ramUsedGb === 'number' && typeof pc.ramTotalGb === 'number' && pc.ramTotalGb > 0
-          ? Math.round((pc.ramUsedGb / pc.ramTotalGb) * 100)
-          : typeof pc.ram === 'number'
-            ? Math.round(pc.ram)
-            : store.deskTelemetry.ram;
-      const gpuPct =
-        pc.gpu && typeof pc.gpu.util === 'number'
-          ? Math.round(pc.gpu.util)
-          : typeof pc.gpu === 'number'
-            ? Math.round(pc.gpu)
-            : store.deskTelemetry.gpu;
-
+      const pc = data.pc;
+      const gpus = Array.isArray(pc?.gpus) ? pc.gpus : pc?.gpu ? [pc.gpu] : [];
+      const media = data.media;
       store.setDeskTelemetry({
-        cpu: typeof pc.cpu === 'number' ? Math.round(pc.cpu) : store.deskTelemetry.cpu,
-        ram: ramPct,
-        gpu: gpuPct,
-        activeSessions: activeSessions.length,
-        pendingApprovals: approvals.length,
+        host: typeof data.host === 'string' ? data.host : undefined,
+        cpu: typeof pc?.cpu === 'number' ? pc.cpu : undefined,
+        cpuTemp: typeof pc?.cpuTemp === 'number' ? pc.cpuTemp : null,
+        cpuName: typeof pc?.cpuName === 'string' ? pc.cpuName : undefined,
+        gpuTemp: typeof gpus[0]?.temp === 'number' ? gpus[0].temp : null,
+        gpuName: typeof gpus[0]?.name === 'string' ? gpus[0].name : undefined,
+        igpuTemp: typeof gpus[1]?.temp === 'number' ? gpus[1].temp : null,
+        ramUsedGb: typeof pc?.ramUsedGb === 'number' ? pc.ramUsedGb : undefined,
+        ramTotalGb: typeof pc?.ramTotalGb === 'number' ? pc.ramTotalGb : undefined,
+        netDownBps: typeof pc?.netDownBps === 'number' ? pc.netDownBps : undefined,
+        netUpBps: typeof pc?.netUpBps === 'number' ? pc.netUpBps : undefined,
+        mediaTitle: typeof media?.title === 'string' ? media.title : undefined,
+        mediaArtist: typeof media?.artist === 'string' ? media.artist : undefined,
+        mediaPlaying: media?.playing === true,
       });
-
-      if (approvals.length > this.lastApprovalCount) {
-        const latest = approvals[0] ?? {};
-        store.addNotification({
-          agentId: String(latest.tool || latest.agent || 'desktop-agent'),
-          status: 'waiting_for_input',
-          message: String(latest.title || latest.summary || 'Approval needed on desktop agent'),
-          requiresUserAction: true,
-          timestamp: new Date().toISOString(),
-        });
-      }
-      this.lastApprovalCount = approvals.length;
-
-      if (Array.isArray(data.events)) {
-        for (const ev of data.events) {
-          this.handleAgentSubEvent(ev);
-        }
-      }
-      return;
-    }
-
-    if (event === 'work') {
-      const sessions = Array.isArray(data.sessions) ? data.sessions : [];
-      const currentActiveIds = new Set<string>();
-      for (const s of sessions) {
-        if (!s || !s.id) continue;
-        const isWorking = s.state === 'working' || s.state === 'running' || s.busy === true;
-        if (isWorking) currentActiveIds.add(String(s.id));
-      }
-
-      const newlyFinished = Array.from(this.lastActiveSessionIds).filter((id) => !currentActiveIds.has(id));
-      const newlyStarted = Array.from(currentActiveIds).filter((id) => !this.lastActiveSessionIds.has(id));
-      this.lastActiveSessionIds = currentActiveIds;
-
-      store.setDeskTelemetry({ activeSessions: currentActiveIds.size });
-
-      if (newlyStarted.length > 0 && store.emotion === 'idle') {
-        store.setEmotion('thinking', true);
-      } else if (newlyFinished.length > 0 && currentActiveIds.size === 0) {
-        store.setEmotion('happy', true);
-      }
-      return;
-    }
-
-    if (event === 'event') {
-      this.handleAgentSubEvent(data);
-    }
-  }
-
-  private handleAgentSubEvent(ev: Record<string, any>): void {
-    if (!ev || typeof ev !== 'object') return;
-    const store = useEmoStore.getState();
-    const kind = String(ev.kind || ev.type || '');
-    const payload = ev.data && typeof ev.data === 'object' ? ev.data : ev;
-
-    if (kind === 'notify') {
-      const text = String(payload.text || payload.message || payload.title || 'Desktop notification');
-      store.setDeskTelemetry({ lastEvent: text });
-    } else if (kind === 'ask') {
-      const text = String(payload.text || payload.title || 'Permission requested by AI session');
-      store.setDeskTelemetry({ lastEvent: text, pendingApprovals: store.deskTelemetry.pendingApprovals + 1 });
-    } else if (kind === 'goto' && typeof payload.page === 'string') {
-      store.setDeskTelemetry({ lastEvent: `Page -> ${payload.page}` });
     }
   }
 }

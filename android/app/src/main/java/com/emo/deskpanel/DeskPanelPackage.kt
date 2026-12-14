@@ -10,5 +10,5 @@ class DeskPanelPackage : ReactPackage {
         listOf(DeskPanelModule(reactContext))
 
     override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
-        listOf(DeskPanelViewManager())
+        listOf(DeskPanelViewManager(), AmbientWebViewManager())
 }

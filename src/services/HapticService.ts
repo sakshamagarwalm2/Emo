@@ -1,9 +1,9 @@
 import { Vibration, Platform } from 'react-native';
-import { EmoEmotion } from '../state/useEmoStore';
+
+export type HapticKind = 'tick' | 'alert' | 'success';
 
 /**
- * HapticService: Provides distinct native Android vibration signatures
- * synchronized with EMO's emotional state changes and agent events.
+ * HapticService: Subtle tactile vibration feedback for StandBy mode switches and timer alerts.
  */
 export class HapticService {
   private static instance: HapticService;
@@ -15,61 +15,22 @@ export class HapticService {
     return HapticService.instance;
   }
 
-  /**
-   * Triggers emotion-specific vibration patterns.
-   */
-  public triggerEmotionHaptics(emotion: EmoEmotion): void {
-    if (Platform.OS === 'web') return;
-
-    try {
-      switch (emotion) {
-        case 'happy':
-          // Upbeat double-pulse
-          Vibration.vibrate([0, 50, 40, 60]);
-          break;
-
-        case 'thinking':
-          // Soft subtle single pulse
-          Vibration.vibrate([0, 30, 100, 30]);
-          break;
-
-        case 'alert':
-          // Sharp triple warning pulse
-          Vibration.vibrate([0, 80, 50, 80, 50, 80]);
-          break;
-
-        case 'error':
-        case 'stressed':
-        case 'irritated':
-          // Strong double buzz
-          Vibration.vibrate([0, 180, 80, 180]);
-          break;
-
-        case 'ignoring':
-        case 'concerned':
-          // Subtle soft double nudge
-          Vibration.vibrate([0, 60, 60, 60]);
-          break;
-
-        case 'idle':
-        default:
-          // Subtle micro tick
-          Vibration.vibrate(20);
-          break;
-      }
-    } catch (err) {
-      console.warn('[EMO Haptics] Vibration error:', err);
-    }
+  public static trigger(kind: HapticKind = 'tick'): void {
+    HapticService.getInstance().play(kind);
   }
 
-  /**
-   * Stop all ongoing vibrations.
-   */
-  public cancelHaptics(): void {
+  public play(kind: HapticKind = 'tick'): void {
+    if (Platform.OS === 'web') return;
     try {
-      Vibration.cancel();
-    } catch (err) {
-      console.warn('[EMO Haptics] Cancel error:', err);
+      if (kind === 'alert') {
+        Vibration.vibrate([0, 90, 60, 90]);
+      } else if (kind === 'success') {
+        Vibration.vibrate([0, 40, 40, 60]);
+      } else {
+        Vibration.vibrate(14);
+      }
+    } catch {
+      // Ignore if device denies vibration
     }
   }
 }

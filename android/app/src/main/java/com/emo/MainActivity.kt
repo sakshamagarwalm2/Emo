@@ -67,6 +67,11 @@ class MainActivity : ReactActivity() {
         deskPanelHost?.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        com.emo.deskpanel.DeskPanelModule.handleActivityResult(this, requestCode, resultCode, data)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val host = deskPanelHost ?: return super.dispatchTouchEvent(ev)
         return host.dispatchTouchEvent(ev) { super.dispatchTouchEvent(it) }

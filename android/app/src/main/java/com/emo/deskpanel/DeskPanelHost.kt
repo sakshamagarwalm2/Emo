@@ -99,14 +99,10 @@ class DeskPanelHost private constructor(private val activity: Activity) : Sensor
         }
     }
     @Volatile var streamListener: ((event: String, data: String) -> Unit)? = null
-    @Volatile var wakeWordListener: ((type: String, active: Boolean, text: String?) -> Unit)? = null
     @Volatile var edgeSlideBackListener: (() -> Unit)? = null
     @Volatile var openWifiTabListener: (() -> Unit)? = null
-    val wakeWord: WakeWordListener by lazy {
-        WakeWordListener(activity) { type, active, text ->
-            wakeWordListener?.invoke(type, active, text)
-        }
-    }
+
+    fun hostActivity(): Activity = activity
 
     private fun pairingContext(): Context {
         val tag = panelPreferences.getString("language", null) ?: return activity
@@ -610,6 +606,40 @@ class DeskPanelHost private constructor(private val activity: Activity) : Sensor
     }
 
     fun wakeWifiComputer(id: String): Boolean = link.wake(id)
+
+    fun getDeviceBatteryJson(): String {
+        val i = activity.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val pct = if (level >= 0 && scale > 0) (level * 100 / scale) else 0
+        val plugged = (i?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        val voltageMv = i?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+        val bm = appContext.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val currentUa = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+        // Average/signed current differs slightly by OEM; magnitude * mV gives instantaneous power estimate in Watts
+        val wattsRaw = kotlin.math.abs(currentUa.toDouble() / 1_000_000.0) * (voltageMv.toDouble() / 1000.0)
+        val watts = if (wattsRaw in 0.05..150.0) Math.round(wattsRaw * 10.0) / 10.0 else null
+        return JSONObject()
+            .put("level", pct)
+            .put("plugged", plugged)
+            .put("watts", watts)
+            .toString()
+    }
+
+    fun getPhoneMediaJson(): String {
+        if (!BridgePrefs.phoneMediaEnabled(appContext)) return "null"
+        return PhoneMediaMonitor.current()
+    }
+
+    fun getPhoneMediaArtUri(artId: Int): String {
+        if (artId <= 0 || !BridgePrefs.phoneMediaEnabled(appContext)) return ""
+        return PhoneMediaMonitor.art(artId)
+    }
+
+    fun controlPhoneMedia(action: String): Boolean {
+        if (!BridgePrefs.phoneMediaEnabled(appContext)) return false
+        return PhoneMediaMonitor.control(action, 0L)
+    }
 
     fun navigatePanelBack(): Boolean {
         if (!hasWeb || !panelVisible) return false
@@ -1144,7 +1174,6 @@ class DeskPanelHost private constructor(private val activity: Activity) : Sensor
             pushPhoneMedia(if (BridgePrefs.phoneMediaEnabled(appContext)) PhoneMediaMonitor.current() else "null")
         }
         hideSystemUi()
-        wakeWord.onResume()
         sensors?.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
         sensors?.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
     }
@@ -1153,8 +1182,6 @@ class DeskPanelHost private constructor(private val activity: Activity) : Sensor
         val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         if (requestCode == Dictation.PERMISSION_REQUEST) {
             dictation.onPermission(granted)
-        } else if (requestCode == WakeWordListener.PERMISSION_REQUEST) {
-            wakeWord.onPermissionResult(requestCode, granted)
         }
     }
 
@@ -1172,7 +1199,6 @@ class DeskPanelHost private constructor(private val activity: Activity) : Sensor
         link.searchesAutomatically = false
         PhoneMediaMonitor.onChange = null
         dictation.cancel(0)
-        wakeWord.onPause()
         if (haVoiceTtsLazy.isInitialized()) haVoiceTts.stop()
         sensors?.unregisterListener(this)
         sensorHandler.removeCallbacks(lightFlush)
@@ -1188,10 +1214,8 @@ class DeskPanelHost private constructor(private val activity: Activity) : Sensor
         resumed = false
         panelVisibilityHandler.removeCallbacks(pauseHiddenWebViewRunnable)
         streamListener = null
-        wakeWordListener = null
         edgeSlideBackListener = null
         openWifiTabListener = null
-        wakeWord.onDestroy()
         cancelHaVoiceRequests()
         haVoiceExecutor.shutdownNow()
         PhoneMediaMonitor.onChange = null

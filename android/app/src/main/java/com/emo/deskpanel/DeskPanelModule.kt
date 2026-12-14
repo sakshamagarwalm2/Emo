@@ -1,27 +1,33 @@
 package com.emo.deskpanel
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 import java.util.concurrent.Executors
 
 /**
- * React Native bridge for PhoneBox desktop-agent connectivity, pairing, and live SSE event
- * forwarding into EMO's companion state machine.
+ * React Native bridge for PhoneBox desktop-agent connectivity, StandBy hardware telemetry,
+ * Open-Meteo weather/daylight data, local/downloaded photo slides, and Phone Media control.
  */
 class DeskPanelModule(private val reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
 
-    private val modelDownloader = Executors.newSingleThreadExecutor()
+    private val ioExecutor = Executors.newSingleThreadExecutor()
     private val wifiExecutor = Executors.newSingleThreadExecutor()
-    private val activeDownloads = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     override fun getName(): String = "DeskPanelModule"
 
@@ -33,10 +39,10 @@ class DeskPanelModule(private val reactContext: ReactApplicationContext) :
     override fun invalidate() {
         DeskPanelHost.currentHost?.let { host ->
             host.streamListener = null
-            host.wakeWordListener = null
             host.edgeSlideBackListener = null
             host.openWifiTabListener = null
         }
+        pendingPhotoPromise = null
         super.invalidate()
     }
 
@@ -51,18 +57,6 @@ class DeskPanelModule(private val reactContext: ReactApplicationContext) :
                     reactContext
                         .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
                         .emit("DeskPanelStreamEvent", params)
-                }
-            }
-            host.wakeWordListener = { type, active, text ->
-                if (reactContext.hasActiveReactInstance()) {
-                    val params = Arguments.createMap().apply {
-                        putString("type", type)
-                        putBoolean("active", active)
-                        if (text != null) putString("text", text)
-                    }
-                    reactContext
-                        .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-                        .emit("WakeWordEvent", params)
                 }
             }
             host.edgeSlideBackListener = {
@@ -216,136 +210,213 @@ class DeskPanelModule(private val reactContext: ReactApplicationContext) :
     }
 
     @ReactMethod
-    fun startWakeWord() {
-        attachStreamListener()
-        DeskPanelHost.currentHost?.wakeWord?.start()
+    fun getDeviceStatus(promise: Promise) {
+        val host = DeskPanelHost.currentHost
+        if (host == null) {
+            promise.resolve("{\"level\":100,\"plugged\":false,\"watts\":null}")
+            return
+        }
+        promise.resolve(host.getDeviceBatteryJson())
     }
 
     @ReactMethod
-    fun stopWakeWord() {
-        DeskPanelHost.currentHost?.wakeWord?.stop()
-    }
-
-    @ReactMethod
-    fun triggerActiveListening() {
-        attachStreamListener()
-        DeskPanelHost.currentHost?.wakeWord?.triggerManualActive()
-    }
-
-    @ReactMethod
-    fun resumeWakeWord() {
-        DeskPanelHost.currentHost?.wakeWord?.resumeStandby()
-    }
-
-    @ReactMethod
-    fun getModelPath(filename: String, promise: Promise) {
-        val safeName = File(filename).name
-        val modelsDir = File(reactContext.filesDir, "models")
-        val target = File(modelsDir, safeName)
-        if (target.exists() && target.length() > 1_000_000L) {
-            promise.resolve(target.absolutePath)
+    fun getPhoneMediaSnapshot(promise: Promise) {
+        val host = DeskPanelHost.currentHost
+        if (host == null) {
+            promise.resolve("null")
+            return
+        }
+        val raw = host.getPhoneMediaJson()
+        if (raw == "null") {
+            promise.resolve("null")
+            return
+        }
+        val obj = runCatching { JSONObject(raw) }.getOrNull()
+        if (obj != null) {
+            val artId = obj.optInt("artId", 0)
+            if (artId > 0) {
+                val art = host.getPhoneMediaArtUri(artId)
+                if (art.isNotBlank()) obj.put("artDataUri", art)
+            }
+            promise.resolve(obj.toString())
         } else {
-            promise.resolve(null)
+            promise.resolve(raw)
         }
     }
 
     @ReactMethod
-    fun downloadModel(urlStr: String, filename: String, promise: Promise) {
-        val safeName = File(filename).name
-        val modelsDir = File(reactContext.filesDir, "models").apply { mkdirs() }
-        val target = File(modelsDir, safeName)
-        if (target.exists() && target.length() > 10_000_000L) {
-            promise.resolve(target.absolutePath)
-            return
-        }
-        if (!activeDownloads.add(safeName)) {
-            promise.reject("DOWNLOAD_IN_PROGRESS", "Download already queued for $safeName")
-            return
-        }
-        modelDownloader.execute {
-            val tempFile = File(modelsDir, "$safeName.part")
+    fun controlPhoneMedia(action: String, promise: Promise) {
+        promise.resolve(DeskPanelHost.currentHost?.controlPhoneMedia(action) == true)
+    }
+
+    @ReactMethod
+    fun fetchWeather(lat: Double, lon: Double, unit: String, promise: Promise) {
+        ioExecutor.execute {
             var conn: HttpURLConnection? = null
             try {
-                var currentUrl = urlStr
-                var redirects = 0
-                while (redirects < 5) {
-                    val u = URL(currentUrl)
-                    conn = (u.openConnection() as HttpURLConnection).apply {
-                        instanceFollowRedirects = false
-                        connectTimeout = 20_000
-                        readTimeout = 30_000
-                    }
-                    val code = conn.responseCode
-                    if (code in 300..399) {
-                        val next = conn.getHeaderField("Location") ?: break
-                        currentUrl = URL(u, next).toString()
-                        conn.disconnect()
-                        redirects++
-                    } else {
-                        break
-                    }
+                val tempUnit = if (unit.lowercase() == "fahrenheit") "fahrenheit" else "celsius"
+                val url = URL(
+                    "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                        "&current=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m" +
+                        "&hourly=temperature_2m,weather_code,is_day&forecast_hours=8" +
+                        "&daily=temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset" +
+                        "&temperature_unit=$tempUnit&timezone=auto"
+                )
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 8000
                 }
-                val activeConn = conn ?: throw IllegalStateException("No connection")
-                val code = activeConn.responseCode
-                if (code !in 200..299) {
-                    throw IllegalStateException("HTTP $code")
+                if (conn.responseCode !in 200..299) {
+                    promise.reject("WEATHER_HTTP", "HTTP ${conn.responseCode}")
+                    return@execute
                 }
-                val total = activeConn.contentLengthLong
-                var downloaded = 0L
-                var lastPct = -1
-                activeConn.inputStream.use { input ->
-                    FileOutputStream(tempFile).use { output ->
-                        val buf = ByteArray(32 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            output.write(buf, 0, n)
-                            downloaded += n
-                            if (total > 0) {
-                                val pct = ((downloaded * 100) / total).toInt()
-                                if (pct != lastPct && (pct % 5 == 0 || pct == 100)) {
-                                    lastPct = pct
-                                    if (reactContext.hasActiveReactInstance()) {
-                                        val params = Arguments.createMap().apply {
-                                            putString("filename", safeName)
-                                            putInt("progress", pct)
-                                            putDouble("bytes", downloaded.toDouble())
-                                            putDouble("total", total.toDouble())
-                                        }
-                                        reactContext
-                                            .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-                                            .emit("ModelDownloadProgress", params)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if (tempFile.exists() && tempFile.length() > 10_000_000L) {
-                    if (target.exists()) target.delete()
-                    tempFile.renameTo(target)
-                    promise.resolve(target.absolutePath)
-                } else {
-                    throw IllegalStateException("Incomplete model download")
-                }
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                promise.resolve(body)
             } catch (e: Exception) {
-                tempFile.delete()
-                promise.reject("MODEL_DOWNLOAD_FAILED", e.message, e)
+                promise.reject("WEATHER_ERR", e.message, e)
             } finally {
                 conn?.disconnect()
-                activeDownloads.remove(safeName)
             }
         }
     }
 
     @ReactMethod
+    fun listSavedPhotos(promise: Promise) {
+        ioExecutor.execute {
+            val dir = photosDir(reactContext)
+            val arr = JSONArray()
+            dir.listFiles()
+                ?.filter { it.isFile && it.length() > 1024 }
+                ?.sortedByDescending { it.lastModified() }
+                ?.forEach { arr.put("file://${it.absolutePath}") }
+            promise.resolve(arr.toString())
+        }
+    }
+
+    @ReactMethod
+    fun deleteSavedPhoto(uriStr: String, promise: Promise) {
+        ioExecutor.execute {
+            val cleanPath = uriStr.removePrefix("file://")
+            val dirPath = photosDir(reactContext).absolutePath
+            val target = File(cleanPath)
+            val deleted = target.absolutePath.startsWith(dirPath) && target.exists() && target.delete()
+            promise.resolve(deleted)
+        }
+    }
+
+    @ReactMethod
+    fun downloadWallpaper(urlStr: String, nameHint: String, promise: Promise) {
+        ioExecutor.execute {
+            var conn: HttpURLConnection? = null
+            try {
+                val safeBase = nameHint.replace(Regex("[^A-Za-z0-9_-]"), "_").take(32).ifBlank { "slide" }
+                val dest = File(photosDir(reactContext), "${safeBase}_${System.currentTimeMillis()}.jpg")
+                var current = urlStr.trim()
+                var hops = 0
+                while (hops < 5) {
+                    val u = URL(current)
+                    conn = (u.openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 10_000
+                        readTimeout = 15_000
+                        setRequestProperty("User-Agent", "Mozilla/5.0")
+                    }
+                    val code = conn.responseCode
+                    if (code in 300..399) {
+                        val loc = conn.getHeaderField("Location") ?: break
+                        current = URL(u, loc).toString()
+                        conn.disconnect()
+                        hops++
+                    } else break
+                }
+                val active = conn ?: throw IllegalStateException("No connection")
+                if (active.responseCode !in 200..299) throw IllegalStateException("HTTP ${active.responseCode}")
+                val ct = active.contentType.orEmpty().lowercase()
+                if (!ct.contains("image")) throw IllegalStateException("URL did not return an image")
+                active.inputStream.use { inp ->
+                    FileOutputStream(dest).use { out ->
+                        inp.copyTo(out)
+                    }
+                }
+                if (dest.length() < 1024) {
+                    dest.delete()
+                    throw IllegalStateException("Empty image")
+                }
+                promise.resolve("file://${dest.absolutePath}")
+            } catch (e: Exception) {
+                promise.reject("WALLPAPER_DOWNLOAD_ERR", e.message, e)
+            } finally {
+                conn?.disconnect()
+            }
+        }
+    }
+
+    @ReactMethod
+    fun pickLocalPhotos(promise: Promise) {
+        val activity = DeskPanelHost.currentHost?.hostActivity()
+        if (activity == null) {
+            promise.reject("NO_ACTIVITY", "MainActivity unavailable")
+            return
+        }
+        pendingPhotoPromise = promise
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        activity.startActivityForResult(intent, PHOTO_PICK_REQUEST)
+    }
+
+    @ReactMethod
     fun addListener(eventName: String) {
-        // Required for RN NativeEventEmitter compatibility
         attachStreamListener()
     }
 
     @ReactMethod
     fun removeListeners(count: Int) {
-        // Required for RN NativeEventEmitter compatibility
+    }
+
+    companion object {
+        private const val PHOTO_PICK_REQUEST = 9182
+        @Volatile private var pendingPhotoPromise: Promise? = null
+
+        private fun photosDir(context: Context): File =
+            File(context.filesDir, "standby_photos").apply { mkdirs() }
+
+        fun handleActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+            if (requestCode != PHOTO_PICK_REQUEST) return
+            val promise = pendingPhotoPromise ?: return
+            pendingPhotoPromise = null
+            if (resultCode != Activity.RESULT_OK || data == null) {
+                promise.resolve("[]")
+                return
+            }
+            val uris = mutableListOf<Uri>()
+            data.clipData?.let { clip ->
+                for (i in 0 until clip.itemCount) {
+                    uris.add(clip.getItemAt(i).uri)
+                }
+            } ?: data.data?.let { uris.add(it) }
+
+            Executors.newSingleThreadExecutor().execute {
+                val outArr = JSONArray()
+                val dir = photosDir(activity.applicationContext)
+                for (u in uris) {
+                    try {
+                        val target = File(dir, "photo_${UUID.randomUUID().toString().take(8)}.jpg")
+                        activity.contentResolver.openInputStream(u)?.use { inp ->
+                            FileOutputStream(target).use { out -> inp.copyTo(out) }
+                        }
+                        if (target.exists() && target.length() > 1024) {
+                            outArr.put("file://${target.absolutePath}")
+                        } else {
+                            target.delete()
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+                promise.resolve(outArr.toString())
+            }
+        }
     }
 }

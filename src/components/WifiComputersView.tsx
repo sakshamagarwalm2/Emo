@@ -15,16 +15,17 @@ import {
   WifiComputerEntry,
   WifiStateSnapshot,
 } from '../services/DeskPanelBridge';
-import { useEmoStore } from '../state/useEmoStore';
+import { useStandbyStore } from '../state/useStandbyStore';
+import { STANDBY_COLORS } from '../theme/standbyTokens';
 
 /**
- * Last horizontal tab after PhoneBox: lists paired PCs/Macs and live agents
- * discovered on the phone's Wi-Fi network so the user can switch or pair cleanly.
+ * Last StandBy tab: lists paired PCs/Macs and live agents discovered on the phone's
+ * Wi-Fi network so the user can scan, pair, and switch hosts seamlessly.
  */
 export const WifiComputersView: React.FC = () => {
-  const surfaceView = useEmoStore((s) => s.surfaceView);
-  const setSurfaceView = useEmoStore((s) => s.setSurfaceView);
-  const deskRoute = useEmoStore((s) => s.deskRoute);
+  const activeCategory = useStandbyStore((s) => s.activeCategory);
+  const setActiveCategory = useStandbyStore((s) => s.setActiveCategory);
+  const deskRoute = useStandbyStore((s) => s.deskRoute);
 
   const [state, setState] = useState<WifiStateSnapshot>({
     route: 'none',
@@ -60,7 +61,9 @@ export const WifiComputersView: React.FC = () => {
       await loadSnapshot();
       setScanned(found);
       if (found.length === 0) {
-        setStatusMsg('No PhoneBox agents found on this Wi-Fi. Make sure Wi-Fi access is enabled in Settings on your Mac/PC and restart PhoneBoxAgent.');
+        setStatusMsg(
+          'No PhoneBox agents found on this Wi-Fi. Enable Wi-Fi access in Settings (http://127.0.0.1:8765) on your Mac/PC and restart PhoneBoxAgent.'
+        );
       } else {
         setStatusMsg(`Found ${found.length} computer${found.length === 1 ? '' : 's'} on this Wi-Fi network.`);
       }
@@ -72,19 +75,19 @@ export const WifiComputersView: React.FC = () => {
   }, [scanning, loadSnapshot]);
 
   useEffect(() => {
-    if (surfaceView === 'wifi') {
+    if (activeCategory === 'wifi') {
       loadSnapshot();
       handleScanWifi();
     }
-  }, [surfaceView]);
+  }, [activeCategory]);
 
   const panResponder = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_evt, g) =>
-        g.dx > 28 && Math.abs(g.dx) > Math.abs(g.dy) * 1.35,
+        g.dx > 34 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4,
       onPanResponderRelease: (_evt, g) => {
-        if (g.dx > 60 && Math.abs(g.dx) > Math.abs(g.dy)) {
-          useEmoStore.getState().setSurfaceView('panel');
+        if (g.dx > 70 && Math.abs(g.dx) > Math.abs(g.dy)) {
+          useStandbyStore.getState().setActiveCategory('pc_dock');
         }
       },
     })
@@ -128,41 +131,25 @@ export const WifiComputersView: React.FC = () => {
     if (ok) {
       await loadSnapshot();
       setStatusMsg(`Switched active Wi-Fi PC to ${pc.name}.`);
-      setSurfaceView('panel');
+      setActiveCategory('pc_dock');
     } else {
       setStatusMsg(`Could not switch to ${pc.name}.`);
     }
   };
 
   const handleForgetPc = (pc: WifiComputerEntry) => {
-    Alert.alert(
-      `Remove ${pc.name}?`,
-      'This removes saved Wi-Fi credentials for this computer.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            await DeskPanelBridge.getInstance().forgetWifiComputer(pc.id);
-            await loadSnapshot();
-            setStatusMsg(`Removed ${pc.name}.`);
-          },
+    Alert.alert(`Remove ${pc.name}?`, 'This removes saved Wi-Fi credentials for this computer.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          await DeskPanelBridge.getInstance().forgetWifiComputer(pc.id);
+          await loadSnapshot();
+          setStatusMsg(`Removed ${pc.name}.`);
         },
-      ]
-    );
-  };
-
-  const handlePasteFromClipboard = async () => {
-    const clip = (await DeskPanelBridge.getInstance().getClipboardText()).trim();
-    if (!clip) {
-      setStatusMsg('Clipboard is empty. Copy the pairing link from http://127.0.0.1:8765 on your Mac/PC first.');
-      return;
-    }
-    setPairInput(clip);
-    if (clip.includes('pair')) {
-      await submitPairingLink(clip);
-    }
+      },
+    ]);
   };
 
   const submitPairingLink = async (raw?: string) => {
@@ -177,8 +164,8 @@ export const WifiComputersView: React.FC = () => {
       setPairInput('');
       setPairTargetName(null);
       await loadSnapshot();
-      setStatusMsg('Paired successfully! Switched PhoneBox to the newly paired computer.');
-      setSurfaceView('panel');
+      setStatusMsg('Paired successfully! Switched PC Dock to the new computer.');
+      setActiveCategory('pc_dock');
     } catch (err: any) {
       setStatusMsg(err?.message || 'Pairing failed. Check Wi-Fi and pairing link.');
     } finally {
@@ -186,18 +173,29 @@ export const WifiComputersView: React.FC = () => {
     }
   };
 
+  const handlePasteFromClipboard = async () => {
+    const clip = (await DeskPanelBridge.getInstance().getClipboardText()).trim();
+    if (!clip) {
+      setStatusMsg('Clipboard is empty. Copy the pairing link from http://127.0.0.1:8765 on your Mac/PC first.');
+      return;
+    }
+    setPairInput(clip);
+    if (clip.includes('pair')) {
+      await submitPairingLink(clip);
+    }
+  };
+
   const effectiveRoute = deskRoute !== 'none' ? deskRoute : state.route;
 
   return (
     <View style={styles.root} {...panResponder.panHandlers}>
-      {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={() => setSurfaceView('panel')}
+          onPress={() => setActiveCategory('pc_dock')}
           activeOpacity={0.75}
         >
-          <Text style={styles.backBtnText}>{'← Panel'}</Text>
+          <Text style={styles.backBtnText}>{'← PC Dock'}</Text>
         </TouchableOpacity>
 
         <Text style={styles.title}>Wi-Fi Computers</Text>
@@ -222,7 +220,7 @@ export const WifiComputersView: React.FC = () => {
             activeOpacity={0.75}
           >
             {scanning ? (
-              <ActivityIndicator size="small" color="#00E676" />
+              <ActivityIndicator size="small" color={STANDBY_COLORS.accentLavender} />
             ) : (
               <Text style={styles.scanBtnText}>Scan Wi-Fi</Text>
             )}
@@ -238,16 +236,13 @@ export const WifiComputersView: React.FC = () => {
         {state.usbConnected && (
           <View style={styles.bannerUsb}>
             <Text style={styles.bannerText}>
-              USB cable is active and overrides Wi-Fi. Unplug USB when you want to switch between PCs/Macs over Wi-Fi.
+              USB cable is active and overrides Wi-Fi. Unplug USB when you want to switch between Windows & Mac over Wi-Fi.
             </Text>
           </View>
         )}
 
-        {statusMsg && (
-          <Text style={styles.statusMsg}>{statusMsg}</Text>
-        )}
+        {statusMsg && <Text style={styles.statusMsg}>{statusMsg}</Text>}
 
-        {/* Discovered & Paired Computers */}
         <Text style={styles.sectionLabel}>PCs & MACS ON WI-FI</Text>
 
         {mergedComputers.length === 0 && !scanning ? (
@@ -263,13 +258,7 @@ export const WifiComputersView: React.FC = () => {
               const onlineOnLan = !!pc.host;
               const ipLabel = pc.host || pc.discoveredIp || 'No Wi-Fi IP yet';
               return (
-                <View
-                  key={pc.id}
-                  style={[
-                    styles.card,
-                    pc.active && pc.paired ? styles.cardActive : null,
-                  ]}
-                >
+                <View key={pc.id} style={[styles.card, pc.active && pc.paired ? styles.cardActive : null]}>
                   <View style={styles.cardTop}>
                     <View style={styles.cardTitleRow}>
                       <Text style={styles.cardEmoji}>{pc.icon || '💻'}</Text>
@@ -311,14 +300,11 @@ export const WifiComputersView: React.FC = () => {
                     {pc.paired ? (
                       <>
                         <TouchableOpacity
-                          style={[
-                            styles.primaryBtn,
-                            pc.active ? styles.primaryBtnMuted : null,
-                          ]}
+                          style={[styles.primaryBtn, pc.active ? styles.primaryBtnMuted : null]}
                           onPress={() => handleSelectPc(pc)}
                           activeOpacity={0.8}
                         >
-                          <Text style={styles.primaryBtnText}>
+                          <Text style={[styles.primaryBtnText, pc.active && { color: STANDBY_COLORS.accentLavender }]}>
                             {pc.active ? 'Reconnect' : 'Connect'}
                           </Text>
                         </TouchableOpacity>
@@ -363,7 +349,6 @@ export const WifiComputersView: React.FC = () => {
           </View>
         )}
 
-        {/* Pair a New Computer via Link / Clipboard */}
         <View style={styles.pairBox}>
           <Text style={styles.sectionLabel}>
             {pairTargetName ? `PAIR ${pairTargetName.toUpperCase()} OVER WI-FI` : 'PAIR A MAC OR PC ON WI-FI'}
@@ -376,7 +361,7 @@ export const WifiComputersView: React.FC = () => {
               ref={pairFieldRef}
               style={styles.input}
               placeholder="Paste phonebox://pair?... or https://... link"
-              placeholderTextColor="#5C6672"
+              placeholderTextColor="#6B7280"
               value={pairInput}
               onChangeText={setPairInput}
               autoCapitalize="none"
@@ -397,7 +382,7 @@ export const WifiComputersView: React.FC = () => {
               activeOpacity={0.8}
             >
               {pairingBusy ? (
-                <ActivityIndicator size="small" color="#051B10" />
+                <ActivityIndicator size="small" color={STANDBY_COLORS.onAccent} />
               ) : (
                 <Text style={styles.primaryBtnText}>Pair</Text>
               )}
@@ -414,7 +399,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000000',
     paddingHorizontal: 18,
-    paddingVertical: 12,
+    paddingTop: 58,
+    paddingBottom: 12,
   },
   header: {
     flexDirection: 'row',
@@ -425,13 +411,13 @@ const styles = StyleSheet.create({
   backBtn: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: '#12161D',
+    borderRadius: 12,
+    backgroundColor: '#181822',
     borderWidth: 1,
-    borderColor: '#232A35',
+    borderColor: STANDBY_COLORS.borderSubtle,
   },
   backBtnText: {
-    color: '#D5DEE9',
+    color: STANDBY_COLORS.textPrimary,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -439,7 +425,6 @@ const styles = StyleSheet.create({
     color: '#F3F6FA',
     fontSize: 18,
     fontWeight: '700',
-    letterSpacing: 0.3,
   },
   headerRight: {
     flexDirection: 'row',
@@ -447,9 +432,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   routeBadge: {
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 1,
   },
   routeUsb: {
@@ -457,32 +442,32 @@ const styles = StyleSheet.create({
     borderColor: '#25603D',
   },
   routeWifi: {
-    backgroundColor: '#10212D',
-    borderColor: '#1D5E8C',
+    backgroundColor: '#1E1A33',
+    borderColor: STANDBY_COLORS.pillActiveBorder,
   },
   routeOff: {
     backgroundColor: '#18181D',
     borderColor: '#2F333C',
   },
   routeBadgeText: {
-    color: '#D5E5F2',
+    color: '#E5E7EB',
     fontSize: 11,
     fontWeight: '700',
   },
   scanBtn: {
     minWidth: 94,
     height: 32,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    backgroundColor: '#11251B',
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#26213B',
     borderWidth: 1,
-    borderColor: '#1F6E45',
+    borderColor: STANDBY_COLORS.pillActiveBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   scanBtnText: {
-    color: '#00E676',
-    fontSize: 13,
+    color: STANDBY_COLORS.accentLavender,
+    fontSize: 12,
     fontWeight: '700',
   },
   scroll: {
@@ -493,15 +478,15 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   bannerUsb: {
-    backgroundColor: '#152019',
-    borderRadius: 10,
+    backgroundColor: '#1B192B',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#254C36',
+    borderColor: STANDBY_COLORS.pillActiveBorder,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   bannerText: {
-    color: '#A6D6B9',
+    color: STANDBY_COLORS.accentLavender,
     fontSize: 12,
   },
   statusMsg: {
@@ -524,16 +509,16 @@ const styles = StyleSheet.create({
     minWidth: 260,
     flexGrow: 1,
     flexBasis: '47%',
-    backgroundColor: '#0D1015',
-    borderRadius: 14,
+    backgroundColor: '#111218',
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#1E242E',
+    borderColor: STANDBY_COLORS.borderSubtle,
     padding: 12,
     gap: 10,
   },
   cardActive: {
-    borderColor: '#00E676',
-    backgroundColor: '#0B1711',
+    borderColor: STANDBY_COLORS.accentLavender,
+    backgroundColor: '#1B1829',
   },
   cardTop: {
     flexDirection: 'row',
@@ -559,26 +544,26 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   cardMeta: {
-    color: '#7E8A99',
+    color: '#8E98A8',
     fontSize: 12,
     marginTop: 2,
   },
   statePill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: 8,
   },
   pillActive: {
-    backgroundColor: '#0E3823',
+    backgroundColor: '#362D59',
   },
   pillOnline: {
-    backgroundColor: '#12293C',
+    backgroundColor: '#132B3A',
   },
   pillOffline: {
-    backgroundColor: '#1B1F27',
+    backgroundColor: '#1C1E26',
   },
   statePillText: {
-    color: '#CFE3D8',
+    color: '#E9D5FF',
     fontSize: 10,
     fontWeight: '700',
   },
@@ -588,54 +573,54 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryBtn: {
-    backgroundColor: '#00E676',
+    backgroundColor: STANDBY_COLORS.accentLavender,
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 9,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryBtnMuted: {
-    backgroundColor: '#1C392B',
+    backgroundColor: '#242038',
     borderWidth: 1,
-    borderColor: '#2B6B4A',
+    borderColor: STANDBY_COLORS.pillActiveBorder,
   },
   primaryBtnText: {
-    color: '#04190E',
+    color: STANDBY_COLORS.onAccent,
     fontSize: 12,
     fontWeight: '800',
   },
   secondaryBtn: {
-    backgroundColor: '#151A22',
+    backgroundColor: '#1B1C24',
     borderWidth: 1,
-    borderColor: '#2A323F',
+    borderColor: 'rgba(255,255,255,0.1)',
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 9,
+    borderRadius: 10,
   },
   secondaryBtnText: {
-    color: '#CBD5E1',
+    color: '#E5E7EB',
     fontSize: 12,
     fontWeight: '600',
   },
   dangerBtn: {
     paddingHorizontal: 10,
     paddingVertical: 7,
-    borderRadius: 9,
-    backgroundColor: '#1C1214',
+    borderRadius: 10,
+    backgroundColor: '#231318',
     borderWidth: 1,
-    borderColor: '#3A1F25',
+    borderColor: '#4A1D29',
   },
   dangerBtnText: {
-    color: '#E57373',
+    color: '#FDA4AF',
     fontSize: 12,
     fontWeight: '600',
   },
   emptyCard: {
-    backgroundColor: '#0D1015',
-    borderRadius: 14,
+    backgroundColor: '#111218',
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#1E242E',
+    borderColor: STANDBY_COLORS.borderSubtle,
     padding: 14,
   },
   emptyTitle: {
@@ -649,16 +634,16 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   pairBox: {
-    backgroundColor: '#0C0F14',
-    borderRadius: 14,
+    backgroundColor: '#101117',
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#1C222B',
+    borderColor: STANDBY_COLORS.borderSubtle,
     padding: 12,
     gap: 8,
     marginTop: 4,
   },
   pairHelp: {
-    color: '#7E8997',
+    color: '#8E98A8',
     fontSize: 12,
   },
   pairRow: {
@@ -668,11 +653,11 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    height: 36,
-    borderRadius: 9,
+    height: 38,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#242B36',
-    backgroundColor: '#050709',
+    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: '#060709',
     color: '#F1F5F9',
     paddingHorizontal: 10,
     fontSize: 12,
