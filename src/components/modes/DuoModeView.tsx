@@ -151,10 +151,10 @@ export const DuoModeView: React.FC = () => {
     return (
       <View style={styles.rootRow}>
         <View style={styles.halfCenter}>
-          <AnalogDialSvg now={now} size={235} lightDial secondColor="#EF4444" />
+          <AnalogDialSvg now={now} size={235} lightDial secondColor={foregroundHex} />
         </View>
         <View style={styles.halfCalendar}>
-          <Text style={[styles.calMonth, { color: '#EF4444' }]}>{cal.monthName}</Text>
+          <Text style={[styles.calMonth, { color: foregroundHex }]}>{cal.monthName}</Text>
           <View style={styles.calRow}>
             {cal.headers.map((h, i) => (
               <Text key={i} style={styles.calHeaderCell}>{h}</Text>
@@ -165,7 +165,7 @@ export const DuoModeView: React.FC = () => {
               {wk.map((d, di) => {
                 const isToday = d === cal.today;
                 return (
-                  <View key={di} style={[styles.calDayCell, isToday && { backgroundColor: '#EF4444' }]}>
+                  <View key={di} style={[styles.calDayCell, isToday && { backgroundColor: foregroundHex }]}>
                     <Text style={[styles.calDayText, isToday && styles.calDayToday]}>{d ?? ''}</Text>
                   </View>
                 );
@@ -182,8 +182,20 @@ export const DuoModeView: React.FC = () => {
     return (
       <View style={styles.rootRow}>
         <TouchableOpacity style={styles.halfLeft} onPress={() => setHour12(!hour12)} activeOpacity={0.9}>
-          <Text style={[styles.bigClock, { color: foregroundHex, fontFamily: fontOpt.fontFamily, fontWeight: fontOpt.fontWeight }]}>
+          <Text
+            style={[
+              styles.bigClock,
+              {
+                color: foregroundHex,
+                fontFamily: fontOpt.fontFamily,
+                fontWeight: fontOpt.fontWeight,
+                fontStyle: fontOpt.fontStyle,
+                letterSpacing: fontOpt.letterSpacing ?? -3,
+              },
+            ]}
+          >
             {parts.hh}:{parts.mm}
+            {showSeconds ? <Text style={styles.amPmInline}>:{parts.ss}</Text> : null}
             {parts.period ? <Text style={styles.amPmInline}> {parts.period}</Text> : null}
           </Text>
           <Text style={styles.dateLine}>
@@ -377,11 +389,12 @@ export const DuoModeView: React.FC = () => {
     );
   }
 
-  // Default subIndex === 0: Screenshot 01 exact Pastel Duo (Month Calendar + Chunky Multi-Pastel Clock)
+  // Default subIndex === 0: Screenshot 01 Pastel Duo (Calendar + Connected Font/Color Clock)
+  const useClassicPastel = foregroundHex === '#B49BF7';
   return (
     <View style={styles.rootRow}>
       <View style={styles.halfCalendar}>
-        <Text style={[styles.calMonth, { color: '#D0BCFF' }]}>{cal.monthName}</Text>
+        <Text style={[styles.calMonth, { color: foregroundHex }]}>{cal.monthName}</Text>
         <View style={styles.calRow}>
           {cal.headers.map((h, i) => (
             <Text key={i} style={styles.calHeaderCell}>{h}</Text>
@@ -392,7 +405,7 @@ export const DuoModeView: React.FC = () => {
             {wk.map((d, di) => {
               const isToday = d === cal.today;
               return (
-                <View key={di} style={[styles.calDayCell, isToday && styles.calTodayLavender]}>
+                <View key={di} style={[styles.calDayCell, isToday && { backgroundColor: foregroundHex }]}>
                   <Text style={[styles.calDayText, isToday && styles.calDayToday]}>{d ?? ''}</Text>
                 </View>
               );
@@ -403,12 +416,55 @@ export const DuoModeView: React.FC = () => {
 
       <TouchableOpacity style={styles.pastelClockBox} onPress={() => setHour12(!hour12)} activeOpacity={0.9}>
         <View style={styles.pastelDigitsRow}>
-          <Text style={[styles.pastelDigit, { color: '#F6BAC2' }]}>{parts.hh}</Text>
+          <Text
+            style={[
+              styles.pastelDigit,
+              {
+                color: useClassicPastel ? '#F6BAC2' : foregroundHex,
+                fontFamily: fontOpt.fontFamily,
+                fontWeight: fontOpt.fontWeight,
+                fontStyle: fontOpt.fontStyle,
+              },
+            ]}
+          >
+            {parts.hh}
+          </Text>
           <Text style={[styles.pastelColon, { color: '#D1D5DB' }]}>:</Text>
-          <Text style={[styles.pastelDigit, { color: '#D5B8FA' }]}>{parts.mm[0]}</Text>
-          <Text style={[styles.pastelDigit, { color: '#FCF28A' }]}>{parts.mm[1]}</Text>
+          <Text
+            style={[
+              styles.pastelDigit,
+              {
+                color: useClassicPastel ? '#D5B8FA' : foregroundHex,
+                fontFamily: fontOpt.fontFamily,
+                fontWeight: fontOpt.fontWeight,
+                fontStyle: fontOpt.fontStyle,
+                opacity: useClassicPastel ? 1 : 0.88,
+              },
+            ]}
+          >
+            {parts.mm[0]}
+          </Text>
+          <Text
+            style={[
+              styles.pastelDigit,
+              {
+                color: useClassicPastel ? '#FCF28A' : foregroundHex,
+                fontFamily: fontOpt.fontFamily,
+                fontWeight: fontOpt.fontWeight,
+                fontStyle: fontOpt.fontStyle,
+                opacity: useClassicPastel ? 1 : 0.72,
+              },
+            ]}
+          >
+            {parts.mm[1]}
+          </Text>
         </View>
-        {parts.period ? <Text style={styles.pastelAmPm}>{parts.period}</Text> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {showSeconds ? (
+            <Text style={[styles.pastelAmPm, { color: foregroundHex }]}>:{parts.ss}</Text>
+          ) : null}
+          {parts.period ? <Text style={styles.pastelAmPm}>{parts.period}</Text> : null}
+        </View>
       </TouchableOpacity>
     </View>
   );

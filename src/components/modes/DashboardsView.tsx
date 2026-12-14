@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { DAILY_QUOTES } from '../../data/curatedMedia';
 import { DeskPanelBridge } from '../../services/DeskPanelBridge';
 import { formatClockParts, formatTemperature, useStandbyStore } from '../../state/useStandbyStore';
+import { CLOCK_FONTS } from '../../theme/standbyTokens';
 
 function wmoDesc(code: number | undefined): string {
   if (code == null) return 'Partly cloudy';
@@ -17,13 +18,17 @@ function wmoDesc(code: number | undefined): string {
 export const DashboardsView: React.FC = () => {
   const subIndex = useStandbyStore((s) => s.subIndexByCategory.dashboards ?? 0);
   const hour12 = useStandbyStore((s) => s.hour12);
+  const showSeconds = useStandbyStore((s) => s.showSeconds);
   const battery = useStandbyStore((s) => s.battery);
   const weather = useStandbyStore((s) => s.weather);
   const telemetry = useStandbyStore((s) => s.deskTelemetry);
   const phoneMedia = useStandbyStore((s) => s.phoneMedia);
   const tempUnit = useStandbyStore((s) => s.tempUnit);
   const foregroundHex = useStandbyStore((s) => s.foregroundHex);
+  const clockFontId = useStandbyStore((s) => s.clockFontId);
   const setActiveCategory = useStandbyStore((s) => s.setActiveCategory);
+
+  const font = CLOCK_FONTS.find((f) => f.id === clockFontId) || CLOCK_FONTS[0];
 
   const [now, setNow] = useState(() => new Date());
   const [quoteIdx, setQuoteIdx] = useState(0);
@@ -60,8 +65,19 @@ export const DashboardsView: React.FC = () => {
 
         <View style={styles.lcarsGrid}>
           <View style={styles.lcarsLeft}>
-            <Text style={styles.lcarsClock}>
-              {parts.hh}:{parts.mm}.{parts.ss}
+            <Text
+              style={[
+                styles.lcarsClock,
+                {
+                  color: foregroundHex === '#B49BF7' ? '#F87171' : foregroundHex,
+                  fontFamily: font.fontFamily,
+                  fontWeight: font.fontWeight,
+                  fontStyle: font.fontStyle,
+                },
+              ]}
+            >
+              {parts.hh}:{parts.mm}
+              {showSeconds ? `.${parts.ss}` : ''}
             </Text>
             <Text style={styles.lcarsDate}>
               {now.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}  •{' '}
@@ -135,8 +151,19 @@ export const DashboardsView: React.FC = () => {
         onPress={() => setQuoteIdx((i) => i + 1)}
       >
         <View style={styles.heroTop}>
-          <Text style={styles.heroClock}>
+          <Text
+            style={[
+              styles.heroClock,
+              {
+                color: foregroundHex,
+                fontFamily: font.fontFamily,
+                fontWeight: font.fontWeight,
+                fontStyle: font.fontStyle,
+              },
+            ]}
+          >
             {parts.hh}:{parts.mm}
+            {showSeconds ? <Text style={styles.heroAmPm}>:{parts.ss}</Text> : null}
             {parts.period ? <Text style={styles.heroAmPm}> {parts.period}</Text> : null}
           </Text>
           <Text style={styles.heroDate}>

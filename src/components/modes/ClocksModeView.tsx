@@ -23,7 +23,6 @@ export const ClocksModeView: React.FC = () => {
 
   // Sub-mode 0: Neon Pink / Accent Brick Clock (Screenshot 02)
   if (subIndex === 0) {
-    const neonTint = foregroundHex === '#B49BF7' ? '#F8BBD0' : foregroundHex;
     return (
       <TouchableOpacity
         style={[styles.centerRoot, { backgroundColor: '#0E070D' }]}
@@ -35,22 +34,27 @@ export const ClocksModeView: React.FC = () => {
             style={[
               styles.neonDigits,
               {
-                color: '#FFF0F6',
-                textShadowColor: neonTint,
+                color: '#FFF8FB',
+                fontFamily: font.fontFamily,
+                fontWeight: font.fontWeight,
+                fontStyle: font.fontStyle,
+                letterSpacing: font.letterSpacing ?? 4,
+                textShadowColor: foregroundHex,
                 textShadowOffset: { width: 0, height: 0 },
-                textShadowRadius: 22,
+                textShadowRadius: 24,
               },
             ]}
           >
             {parts.hh}:{parts.mm}
+            {showSeconds ? <Text style={styles.neonAmPm}>:{parts.ss}</Text> : null}
           </Text>
           {parts.period ? (
             <Text
               style={[
                 styles.neonAmPm,
                 {
-                  color: '#FFF0F6',
-                  textShadowColor: neonTint,
+                  color: foregroundHex,
+                  textShadowColor: foregroundHex,
                   textShadowRadius: 16,
                 },
               ]}
@@ -72,10 +76,30 @@ export const ClocksModeView: React.FC = () => {
         activeOpacity={0.95}
       >
         <View style={styles.rowBaseline}>
-          <Text style={styles.sageDigits}>
+          <Text
+            style={[
+              styles.sageDigits,
+              {
+                color: foregroundHex === '#B49BF7' ? '#D4F559' : foregroundHex,
+                fontFamily: font.fontFamily,
+                fontWeight: font.fontWeight,
+                fontStyle: font.fontStyle,
+              },
+            ]}
+          >
             {parts.hh}:{parts.mm}
+            {showSeconds ? <Text style={styles.sagePeriod}>:{parts.ss}</Text> : null}
           </Text>
-          {parts.period ? <Text style={styles.sagePeriod}>{parts.period}</Text> : null}
+          {parts.period ? (
+            <Text
+              style={[
+                styles.sagePeriod,
+                { color: foregroundHex === '#B49BF7' ? '#E9FB96' : foregroundHex },
+              ]}
+            >
+              {parts.period}
+            </Text>
+          ) : null}
         </View>
       </TouchableOpacity>
     );
@@ -83,7 +107,6 @@ export const ClocksModeView: React.FC = () => {
 
   // Sub-mode 2: Retro Flip Card Clock (Screenshot 03 row 3)
   if (subIndex === 2) {
-    const flipColor = foregroundHex === '#B49BF7' ? '#00E676' : foregroundHex;
     return (
       <TouchableOpacity
         style={[styles.centerRoot, { backgroundColor: '#000000' }]}
@@ -92,14 +115,43 @@ export const ClocksModeView: React.FC = () => {
       >
         <View style={styles.flipContainer}>
           <View style={styles.flipCard}>
-            <Text style={[styles.flipText, { color: flipColor }]}>{parts.hh.padStart(2, '0')}</Text>
+            <Text
+              style={[
+                styles.flipText,
+                {
+                  color: foregroundHex,
+                  fontFamily: font.fontFamily,
+                  fontWeight: font.fontWeight,
+                  fontStyle: font.fontStyle,
+                },
+              ]}
+            >
+              {parts.hh.padStart(2, '0')}
+            </Text>
             <View style={styles.flipSplit} />
           </View>
           <View style={styles.flipCard}>
-            <Text style={[styles.flipText, { color: flipColor }]}>{parts.mm}</Text>
+            <Text
+              style={[
+                styles.flipText,
+                {
+                  color: foregroundHex,
+                  fontFamily: font.fontFamily,
+                  fontWeight: font.fontWeight,
+                  fontStyle: font.fontStyle,
+                },
+              ]}
+            >
+              {parts.mm}
+            </Text>
             <View style={styles.flipSplit} />
           </View>
-          {parts.period ? <Text style={[styles.flipPeriod, { color: flipColor }]}>{parts.period}</Text> : null}
+          <View style={{ justifyContent: 'flex-end', gap: 4 }}>
+            {showSeconds ? (
+              <Text style={[styles.flipPeriod, { color: foregroundHex, marginBottom: 2 }]}>:{parts.ss}</Text>
+            ) : null}
+            {parts.period ? <Text style={[styles.flipPeriod, { color: foregroundHex }]}>{parts.period}</Text> : null}
+          </View>
         </View>
       </TouchableOpacity>
     );
@@ -120,6 +172,8 @@ export const ClocksModeView: React.FC = () => {
               color: foregroundHex,
               fontFamily: font.fontFamily,
               fontWeight: font.fontWeight,
+              fontStyle: font.fontStyle,
+              letterSpacing: font.letterSpacing ?? -3,
             },
           ]}
         >
@@ -153,7 +207,7 @@ export const ClocksModeView: React.FC = () => {
     return (
       <View style={styles.centerRoot}>
         <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-          <Circle cx={cx} cy={cx} r={r} fill="#0D0F14" stroke="rgba(255,255,255,0.16)" strokeWidth={2.5} />
+          <Circle cx={cx} cy={cx} r={r} fill="#0D0F14" stroke={foregroundHex} strokeOpacity={0.35} strokeWidth={2.5} />
           {Array.from({ length: 12 }).map((_, i) => {
             const labelPos = polar((i + 1) * 30, r - 26);
             return (
@@ -193,11 +247,13 @@ export const ClocksModeView: React.FC = () => {
             color: foregroundHex,
             fontFamily: font.fontFamily,
             fontWeight: font.fontWeight,
+            fontStyle: font.fontStyle,
             letterSpacing: font.letterSpacing ?? 0,
           },
         ]}
       >
         {parts.hh}:{parts.mm}
+        {showSeconds ? <Text style={styles.secInline}>:{parts.ss}</Text> : null}
       </Text>
       <Text style={styles.studioMeta}>
         {font.label.toUpperCase()}  •  {parts.period || '24H'}

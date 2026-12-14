@@ -28,6 +28,7 @@ export const VibesYoutubeView: React.FC = () => {
   const vibesPlaying = useStandbyStore((s) => s.vibesPlaying);
   const vibesInteractions = useStandbyStore((s) => s.vibesInteractions);
   const hour12 = useStandbyStore((s) => s.hour12);
+  const showSeconds = useStandbyStore((s) => s.showSeconds);
   const clockFontId = useStandbyStore((s) => s.clockFontId);
   const foregroundHex = useStandbyStore((s) => s.foregroundHex);
   const chromeVisible = useStandbyStore((s) => s.chromeVisible);
@@ -89,13 +90,16 @@ export const VibesYoutubeView: React.FC = () => {
           style={[
             styles.vibeClock,
             {
-              color: foregroundHex === '#B49BF7' ? '#F3F4F6' : foregroundHex,
+              color: foregroundHex,
               fontFamily: font.fontFamily,
               fontWeight: font.fontWeight,
+              fontStyle: font.fontStyle,
+              letterSpacing: font.letterSpacing ?? -2,
             },
           ]}
         >
           {parts.hh}:{parts.mm}
+          {showSeconds ? <Text style={styles.vibePeriod}>:{parts.ss}</Text> : null}
           {parts.period ? <Text style={styles.vibePeriod}> {parts.period}</Text> : null}
         </Text>
 

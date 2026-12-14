@@ -67,8 +67,8 @@ const WP_OCEAN_NIGHT = require('../assets/wallpapers/ocean_night.jpg');
 export const CURATED_WALLPAPERS: PhotoSlideItem[] = [
   {
     id: 'star_trails',
-    title: 'Milky Way Sky',
-    subtitle: 'Night Sky Observatory',
+    title: 'Milky Way Alpine',
+    subtitle: 'Night Sky Sanctuary',
     source: WP_STAR_TRAILS,
   },
   {
@@ -79,38 +79,38 @@ export const CURATED_WALLPAPERS: PhotoSlideItem[] = [
   },
   {
     id: 'cozy_city',
-    title: 'Neon Night Lights',
-    subtitle: 'Urban City Glow',
+    title: 'Tokyo Neon Alley',
+    subtitle: 'Cyberpunk Night Glow',
     source: WP_COZY_CITY,
   },
   {
     id: 'desk_mood',
-    title: 'Minimal Studio Desk',
-    subtitle: 'Aesthetic Workspace',
+    title: 'Shibuya Rain',
+    subtitle: 'Neon Street Reflections',
     source: WP_DESK_MOOD,
   },
   {
     id: 'twilight_ridge',
-    title: 'Alpine Lake Dusk',
-    subtitle: 'Calm Dusk Horizon',
+    title: 'Arctic Aurora Bay',
+    subtitle: 'Northern Lights Horizon',
     source: WP_TWILIGHT_RIDGE,
   },
   {
     id: 'mountain_dusk',
-    title: 'Snow Peaks',
-    subtitle: 'High Altitude Ridge',
+    title: 'Crimson Sunset Ridge',
+    subtitle: 'Silhouetted Coastal Dusk',
     source: WP_MOUNTAIN_DUSK,
   },
   {
     id: 'misty_forest',
-    title: 'Emerald Woodlands',
-    subtitle: 'Pacific Pine Bay',
+    title: 'Emerald Aurora',
+    subtitle: 'Snowy Northern Coast',
     source: WP_MISTY_FOREST,
   },
   {
     id: 'ocean_night',
-    title: 'Silent Tide',
-    subtitle: 'Clear Blue Cove',
+    title: 'Above the Clouds',
+    subtitle: 'Golden Summit Observatory',
     source: WP_OCEAN_NIGHT,
   },
 ];

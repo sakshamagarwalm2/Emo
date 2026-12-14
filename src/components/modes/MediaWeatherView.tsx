@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { DeskPanelBridge } from '../../services/DeskPanelBridge';
 import { HapticService } from '../../services/HapticService';
 import { formatClockParts, formatTemperature, useStandbyStore } from '../../state/useStandbyStore';
+import { CLOCK_FONTS } from '../../theme/standbyTokens';
 
 function weatherLabel(code: number | undefined): { icon: string; text: string } {
   if (code == null) return { icon: '⛅', text: 'Cloudy' };
@@ -90,7 +91,12 @@ export const WeatherModeView: React.FC = () => {
   const weather = useStandbyStore((s) => s.weather);
   const tempUnit = useStandbyStore((s) => s.tempUnit);
   const hour12 = useStandbyStore((s) => s.hour12);
+  const showSeconds = useStandbyStore((s) => s.showSeconds);
+  const foregroundHex = useStandbyStore((s) => s.foregroundHex);
+  const clockFontId = useStandbyStore((s) => s.clockFontId);
   const telemetry = useStandbyStore((s) => s.deskTelemetry);
+
+  const font = CLOCK_FONTS.find((f) => f.id === clockFontId) || CLOCK_FONTS[0];
 
   const [now, setNow] = useState(() => new Date());
   const [preferPcTemp, setPreferPcTemp] = useState(false);
@@ -112,8 +118,19 @@ export const WeatherModeView: React.FC = () => {
           <Text style={styles.wxGlassTop}>
             {cond.icon}  {formatTemperature(weather?.tempC, tempUnit)}
           </Text>
-          <Text style={styles.wxGlassClock}>
-            {parts.hh}:{parts.mm} {parts.period}
+          <Text
+            style={[
+              styles.wxGlassClock,
+              {
+                color: foregroundHex,
+                fontFamily: font.fontFamily,
+                fontWeight: font.fontWeight,
+                fontStyle: font.fontStyle,
+              },
+            ]}
+          >
+            {parts.hh}:{parts.mm}
+            {showSeconds ? `:${parts.ss}` : ''} {parts.period}
           </Text>
           <Text style={styles.wxGlassCond}>{cond.text}</Text>
         </View>
@@ -129,8 +146,19 @@ export const WeatherModeView: React.FC = () => {
           <Text style={styles.wxWarmHeader}>
             {weather?.cityLabel || 'Local'}  •  {cond.icon} {cond.text}
           </Text>
-          <Text style={styles.wxWarmClock}>
-            {parts.hh}:{parts.mm} {parts.period}
+          <Text
+            style={[
+              styles.wxWarmClock,
+              {
+                color: foregroundHex,
+                fontFamily: font.fontFamily,
+                fontWeight: font.fontWeight,
+                fontStyle: font.fontStyle,
+              },
+            ]}
+          >
+            {parts.hh}:{parts.mm}
+            {showSeconds ? `:${parts.ss}` : ''} {parts.period}
           </Text>
           <View style={styles.wxWarmFooter}>
             <Text style={styles.wxWarmStat}>↑ {formatTemperature(weather?.maxC, tempUnit)}</Text>

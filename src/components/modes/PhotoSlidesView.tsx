@@ -12,6 +12,7 @@ export const PhotoSlidesView: React.FC = () => {
   const subIndex = useStandbyStore((s) => s.subIndexByCategory.photos ?? 0);
   const customPhotos = useStandbyStore((s) => s.customPhotos);
   const hour12 = useStandbyStore((s) => s.hour12);
+  const showSeconds = useStandbyStore((s) => s.showSeconds);
   const slideshowIntervalSec = useStandbyStore((s) => s.slideshowIntervalSec);
   const clockFontId = useStandbyStore((s) => s.clockFontId);
   const foregroundHex = useStandbyStore((s) => s.foregroundHex);
@@ -66,8 +67,19 @@ export const PhotoSlidesView: React.FC = () => {
         </View>
 
         <View style={styles.collageCorner}>
-          <Text style={[styles.collageClock, { color: foregroundHex }]}>
-            {parts.hh}:{parts.mm} {parts.period}
+          <Text
+            style={[
+              styles.collageClock,
+              {
+                color: foregroundHex,
+                fontFamily: font.fontFamily,
+                fontWeight: font.fontWeight,
+                fontStyle: font.fontStyle,
+              },
+            ]}
+          >
+            {parts.hh}:{parts.mm}
+            {showSeconds ? `:${parts.ss}` : ''} {parts.period}
           </Text>
           <Text style={styles.collageDate}>
             {now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
@@ -95,12 +107,16 @@ export const PhotoSlidesView: React.FC = () => {
             style={[
               styles.outlineTime,
               {
+                color: foregroundHex,
                 fontFamily: font.fontFamily,
                 fontWeight: font.fontWeight,
+                fontStyle: font.fontStyle,
+                letterSpacing: font.letterSpacing ?? -2,
               },
             ]}
           >
             {parts.hh}:{parts.mm}
+            {showSeconds ? <Text style={styles.outlinePeriod}>:{parts.ss}</Text> : null}
             {parts.period ? <Text style={styles.outlinePeriod}> {parts.period}</Text> : null}
           </Text>
         </View>

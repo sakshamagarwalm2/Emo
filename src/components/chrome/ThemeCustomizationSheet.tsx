@@ -1,10 +1,53 @@
 import React, { useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { AUDIO_RADIOS, extractYoutubeId, VIDEO_RADIOS, VibeChannel } from '../../data/curatedMedia';
 import { DeskPanelBridge } from '../../services/DeskPanelBridge';
 import { HapticService } from '../../services/HapticService';
 import { CustomizationTab, useStandbyStore } from '../../state/useStandbyStore';
 import { CLOCK_FONTS, FOREGROUND_SWATCHES, STANDBY_COLORS } from '../../theme/standbyTokens';
+
+const CLOCK_STYLE_CHOICES = [
+  { idx: 0, title: 'Neon Glow', preview: '4:24', bg: '#1F0F1C', fg: '#F8BBD0' },
+  { idx: 1, title: 'Pastel Block', preview: '11:14', bg: '#98A869', fg: '#D4F559' },
+  { idx: 2, title: 'Flip Cards', preview: '11 14', bg: '#0B1210', fg: '#00E676' },
+  { idx: 3, title: 'Minimal OLED', preview: '4:26', bg: '#080A0F', fg: '#E2E8F0' },
+  { idx: 4, title: 'Swiss Analog', preview: '🕒', bg: '#121318', fg: '#F87171' },
+  { idx: 5, title: 'Studio Serif', preview: '12:34', bg: '#14111D', fg: '#D0BCFF' },
+];
+
+const ResizeSvg: React.FC<{ expanded: boolean }> = ({ expanded }) => (
+  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+    {expanded ? (
+      <Path
+        d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"
+        stroke="#E5E7EB"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    ) : (
+      <Path
+        d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
+        stroke="#E5E7EB"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    )}
+  </Svg>
+);
+
+const CloseSvg: React.FC = () => (
+  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M18 6 6 18M6 6l12 12"
+      stroke="#E5E7EB"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+    />
+  </Svg>
+);
 
 const SHEET_TABS: Array<{ id: CustomizationTab; label: string }> = [
   { id: 'vibes', label: 'Vibes' },
@@ -18,6 +61,8 @@ const SHEET_TABS: Array<{ id: CustomizationTab; label: string }> = [
 export const ThemeCustomizationSheet: React.FC = () => {
   const activeTab = useStandbyStore((s) => s.customizationSheetTab);
   const openCustomizationSheet = useStandbyStore((s) => s.openCustomizationSheet);
+  const activeCategory = useStandbyStore((s) => s.activeCategory);
+  const clockSubIndex = useStandbyStore((s) => s.subIndexByCategory.clocks ?? 0);
 
   const activeVibe = useStandbyStore((s) => s.activeVibe);
   const customRadios = useStandbyStore((s) => s.customRadios);
@@ -33,12 +78,13 @@ export const ThemeCustomizationSheet: React.FC = () => {
   const setHour12 = useStandbyStore((s) => s.setHour12);
   const setShowSeconds = useStandbyStore((s) => s.setShowSeconds);
   const setActiveCategory = useStandbyStore((s) => s.setActiveCategory);
+  const setSubIndex = useStandbyStore((s) => s.setSubIndex);
 
   const [ytInput, setYtInput] = useState('');
   const [ytTitle, setYtTitle] = useState('');
   const [photoUrlInput, setPhotoUrlInput] = useState('');
   const [sheetMsg, setSheetMsg] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
 
   if (!activeTab) return null;
 
@@ -84,7 +130,12 @@ export const ThemeCustomizationSheet: React.FC = () => {
   };
 
   return (
-    <View style={[styles.container, isCompact ? styles.containerCompact : null]}>
+    <View
+      style={[
+        styles.container,
+        { maxHeight: isCompact ? 128 : expanded ? '76%' : '50%' },
+      ]}
+    >
       {/* Top Bar matching Images 08 / 09 / 10 */}
       <View style={styles.tabRow}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabScroll}>
@@ -107,10 +158,10 @@ export const ThemeCustomizationSheet: React.FC = () => {
 
         <View style={styles.windowActions}>
           <TouchableOpacity style={styles.winBtn} onPress={() => setExpanded((e) => !e)}>
-            <Text style={styles.winBtnText}>{expanded ? '↙' : '↗'}</Text>
+            <ResizeSvg expanded={expanded} />
           </TouchableOpacity>
           <TouchableOpacity style={styles.winBtn} onPress={() => openCustomizationSheet(null)}>
-            <Text style={styles.winBtnText}>✕</Text>
+            <CloseSvg />
           </TouchableOpacity>
         </View>
       </View>
@@ -222,25 +273,36 @@ export const ThemeCustomizationSheet: React.FC = () => {
 
         {activeTab === 'foreground' && (
           <View style={styles.sectionStack}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.swatchRow}>
-              {FOREGROUND_SWATCHES.map((sw) => {
-                const selected = sw.hex.toLowerCase() === foregroundHex.toLowerCase();
-                return (
-                  <TouchableOpacity
-                    key={sw.id}
-                    style={[
-                      styles.swatchDot,
-                      { backgroundColor: sw.hex },
-                      selected && styles.swatchSelected,
-                    ]}
-                    onPress={() => {
-                      HapticService.trigger('tick');
-                      setForegroundHex(sw.hex);
-                    }}
-                  />
-                );
-              })}
-            </ScrollView>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TouchableOpacity
+                style={styles.fgBackBtn}
+                onPress={() => {
+                  HapticService.trigger('tick');
+                  openCustomizationSheet('fonts');
+                }}
+              >
+                <Text style={styles.winBtnText}>←</Text>
+              </TouchableOpacity>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.swatchRow}>
+                {FOREGROUND_SWATCHES.map((sw) => {
+                  const selected = sw.hex.toLowerCase() === foregroundHex.toLowerCase();
+                  return (
+                    <TouchableOpacity
+                      key={sw.id}
+                      style={[
+                        styles.swatchDot,
+                        { backgroundColor: sw.hex },
+                        selected && styles.swatchSelected,
+                      ]}
+                      onPress={() => {
+                        HapticService.trigger('tick');
+                        setForegroundHex(sw.hex);
+                      }}
+                    />
+                  );
+                })}
+              </ScrollView>
+            </View>
           </View>
         )}
 
@@ -273,8 +335,10 @@ export const ThemeCustomizationSheet: React.FC = () => {
                             style={[
                               styles.fontSample,
                               {
+                                color: selected ? foregroundHex : '#F3F4F6',
                                 fontFamily: f.fontFamily,
                                 fontWeight: f.fontWeight,
+                                fontStyle: f.fontStyle,
                                 letterSpacing: f.letterSpacing ?? 0,
                               },
                             ]}
@@ -305,25 +369,59 @@ export const ThemeCustomizationSheet: React.FC = () => {
             <View style={styles.optionRow}>
               <TouchableOpacity
                 style={[styles.toggleBtn, hour12 && styles.toggleBtnActive]}
-                onPress={() => setHour12(true)}
+                onPress={() => {
+                  HapticService.trigger('tick');
+                  setHour12(true);
+                }}
               >
                 <Text style={[styles.toggleText, hour12 && styles.toggleTextActive]}>12-Hour (AM/PM)</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.toggleBtn, !hour12 && styles.toggleBtnActive]}
-                onPress={() => setHour12(false)}
+                onPress={() => {
+                  HapticService.trigger('tick');
+                  setHour12(false);
+                }}
               >
                 <Text style={[styles.toggleText, !hour12 && styles.toggleTextActive]}>24-Hour</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.toggleBtn, showSeconds && styles.toggleBtnActive]}
-                onPress={() => setShowSeconds(!showSeconds)}
+                onPress={() => {
+                  HapticService.trigger('tick');
+                  setShowSeconds(!showSeconds);
+                }}
               >
                 <Text style={[styles.toggleText, showSeconds && styles.toggleTextActive]}>
                   {showSeconds ? 'Seconds: ON' : 'Seconds: OFF'}
                 </Text>
               </TouchableOpacity>
             </View>
+
+            <Text style={styles.groupHeading}>Digital & Analog Clock Faces</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cardRow}>
+              {CLOCK_STYLE_CHOICES.map((c) => {
+                const selected = activeCategory === 'clocks' && clockSubIndex === c.idx;
+                return (
+                  <TouchableOpacity
+                    key={c.idx}
+                    style={[
+                      styles.fontCard,
+                      { backgroundColor: c.bg },
+                      selected && styles.cardSelected,
+                    ]}
+                    onPress={() => {
+                      HapticService.trigger('tick');
+                      setSubIndex('clocks', c.idx);
+                      setActiveCategory('clocks');
+                    }}
+                  >
+                    <Text style={[styles.fontSample, { color: c.fg }]}>{c.preview}</Text>
+                    <Text style={styles.fontLabel} numberOfLines={1}>{c.title}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           </View>
         )}
 
@@ -482,6 +580,14 @@ const styles = StyleSheet.create({
   swatchSelected: {
     borderColor: '#FFFFFF',
     transform: [{ scale: 1.08 }],
+  },
+  fgBackBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   fontCard: {
     width: 140,

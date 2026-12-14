@@ -55,29 +55,30 @@ export interface ClockFontOption {
   label: string;
   category: ClockFontCategory;
   fontFamily: string;
-  fontWeight: '200' | '300' | '400' | '600' | '700' | '900';
+  fontWeight: 'normal' | '100' | '200' | '300' | '400' | '500' | '600' | '700' | '800' | '900';
+  fontStyle?: 'normal' | 'italic';
   letterSpacing?: number;
   isNew?: boolean;
 }
 
-/** Typography groups modeled on Screenshot 10 */
+/** Typography groups with distinct native Android typefaces (Screenshot 10) */
 export const CLOCK_FONTS: ClockFontOption[] = [
-  { id: 'system', label: 'System', category: 'sans', fontFamily: 'sans-serif-medium', fontWeight: '700' },
-  { id: 'google-sans', label: 'Google Sans', category: 'sans', fontFamily: 'sans-serif', fontWeight: '600', letterSpacing: -1 },
-  { id: 'inter', label: 'Inter', category: 'sans', fontFamily: 'sans-serif-medium', fontWeight: '700', letterSpacing: -2 },
-  { id: 'manrope', label: 'Manrope', category: 'sans', fontFamily: 'sans-serif-light', fontWeight: '600', isNew: true },
-  { id: 'space-grotesk', label: 'Space Grotesk', category: 'sans', fontFamily: 'sans-serif-condensed', fontWeight: '700', isNew: true },
-  { id: 'dm-sans', label: 'DM Sans', category: 'sans', fontFamily: 'sans-serif', fontWeight: '700', isNew: true },
+  { id: 'system', label: 'System', category: 'sans', fontFamily: 'sans-serif-medium', fontWeight: 'normal' },
+  { id: 'google-sans', label: 'Google Sans', category: 'sans', fontFamily: 'sans-serif', fontWeight: '700', letterSpacing: -1.5 },
+  { id: 'inter', label: 'Inter', category: 'sans', fontFamily: 'sans-serif', fontWeight: '500', letterSpacing: -2 },
+  { id: 'manrope', label: 'Light Clean', category: 'sans', fontFamily: 'sans-serif-light', fontWeight: 'normal', isNew: true },
+  { id: 'space-grotesk', label: 'Condensed', category: 'sans', fontFamily: 'sans-serif-condensed', fontWeight: '700', letterSpacing: 0.5, isNew: true },
+  { id: 'dm-sans', label: 'Heavy Sans', category: 'sans', fontFamily: 'sans-serif-black', fontWeight: 'normal', letterSpacing: -2, isNew: true },
 
   { id: 'lora', label: 'Lora', category: 'serif', fontFamily: 'serif', fontWeight: '700' },
   { id: 'fraunces', label: 'Fraunces', category: 'serif', fontFamily: 'serif', fontWeight: '900', letterSpacing: -2 },
-  { id: 'playfair', label: 'Playfair', category: 'serif', fontFamily: 'serif', fontWeight: '600' },
-  { id: 'bodoni', label: 'Bodoni Moda', category: 'serif', fontFamily: 'serif', fontWeight: '300' },
-  { id: 'besley', label: 'Besley', category: 'serif', fontFamily: 'serif', fontWeight: '400' },
-  { id: 'montagu', label: 'Montagu', category: 'serif', fontFamily: 'serif', fontWeight: '700' },
+  { id: 'playfair', label: 'Playfair', category: 'serif', fontFamily: 'serif', fontWeight: 'normal', fontStyle: 'italic' },
+  { id: 'bodoni', label: 'Editorial', category: 'serif', fontFamily: 'serif', fontWeight: '300', letterSpacing: 1 },
+  { id: 'besley', label: 'Slab Casual', category: 'serif', fontFamily: 'casual', fontWeight: 'normal' },
 
-  { id: 'condensed', label: 'Studio Narrow', category: 'display', fontFamily: 'sans-serif-condensed', fontWeight: '700', letterSpacing: 1 },
+  { id: 'condensed', label: 'Tall Narrow', category: 'display', fontFamily: 'sans-serif-condensed-light', fontWeight: 'normal', letterSpacing: 1.5 },
   { id: 'mono-tech', label: 'Mono HUD', category: 'display', fontFamily: 'monospace', fontWeight: '700', letterSpacing: -1, isNew: true },
-  { id: 'ultra-light', label: 'Thin OLED', category: 'display', fontFamily: 'sans-serif-thin', fontWeight: '200', letterSpacing: 2 },
-  { id: 'heavy-block', label: 'Mega Block', category: 'display', fontFamily: 'sans-serif-black', fontWeight: '900', letterSpacing: -3, isNew: true },
+  { id: 'ultra-light', label: 'Thin OLED', category: 'display', fontFamily: 'sans-serif-thin', fontWeight: 'normal', letterSpacing: 2 },
+  { id: 'script-display', label: 'Script Glow', category: 'display', fontFamily: 'cursive', fontWeight: 'normal', letterSpacing: 0, isNew: true },
+  { id: 'heavy-block', label: 'Mega Block', category: 'display', fontFamily: 'sans-serif-black', fontWeight: 'normal', letterSpacing: -3, isNew: true },
 ];
