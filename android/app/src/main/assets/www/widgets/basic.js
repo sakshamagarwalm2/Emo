@@ -79,18 +79,86 @@ function bindCpuDetails(box) {
 // Each widget: { needs: [data kinds], bare?: no card background, create(box, ctx) -> { update(kind) } }
 // Data kinds: tick (every second), fast (4×/s), state, weather, quotas, work, procs, push, notes.
 
+function pcTempLines() {
+  const pc = D.state?.pc;
+  const gpus = gpusOf(D.state);
+  const gpu0 = gpus[0];
+  const gpu1 = gpus[1];
+  const primary = pc?.cpuTemp ?? gpu0?.temp ?? gpu1?.temp ?? null;
+  const host = D.state?.host || '';
+
+  let desc;
+  if (pc?.cpuTemp != null && gpu0?.temp != null) {
+    desc = `CPU ${Math.round(pc.cpuTemp)}°C · GPU ${Math.round(gpu0.temp)}°C`;
+  } else if (pc?.cpuTemp != null) {
+    desc = `${pc.cpuName || 'CPU Temperature'}`;
+  } else if (gpu0?.temp != null) {
+    desc = `${gpu0.name || 'GPU'} · ${Math.round(gpu0.temp)}°C`;
+  } else {
+    desc = pc ? 'Temperature sensor unavailable' : 'Waiting for PC telemetry';
+  }
+
+  const parts = [
+    host || null,
+    pc?.cpu != null ? `CPU ${Math.round(pc.cpu)}%` : null,
+    gpu1?.temp != null ? `iGPU ${Math.round(gpu1.temp)}°C` : null,
+    pc?.ramUsedGb != null && pc?.ramTotalGb != null ? `RAM ${pc.ramUsedGb}/${pc.ramTotalGb} GB` : null,
+  ].filter(Boolean);
+
+  return {
+    icon: '🌡️',
+    temp: primary != null ? `${Math.round(primary)}°C` : '--°',
+    desc,
+    range: parts.join(' · '),
+  };
+}
+
 W.clock = {
   bare: true, needs: ['tick', 'state', 'weather', 'quotas', 'work'],
   create(box, { o }) {
     const status = o.status !== false ? h('div', 'status') : null;
     const hh = h('span', 'hh', '--'), colon = h('span', 'colon', ':'), mm = h('span', 'mm', '--'), ss = h('span', 'sec'), ap = h('span', 'ap');
+    const clockRow = h('div', 'clock', hh, colon, mm, ss, ap);
     const date = o.date !== false ? h('div', 'date') : null;
     const wx = o.weather !== false ? wxBlock() : null;
     box.classList.toggle('clock-centered', o.align === 'center');
-    box.append(status || '', h('div', 'clock', hh, colon, mm, ss, ap), date || '', wx || '');
+    box.append(status || '', clockRow, date || '', wx || '');
     box.style.setProperty('--tf', (0.84 - (status ? 0.1 : 0) - (date ? 0.11 : 0) - (wx ? 0.2 : 0)).toFixed(2));
+
+    const updateBottomSlot = () => {
+      if (!wx) return;
+      if (store.get('emo_clock_show_weather', false)) {
+        wx.update();
+        return;
+      }
+      const l = pcTempLines();
+      wx.querySelector('.wx-icon').replaceChildren(emo(l.icon));
+      wx.querySelector('.wx-temp').textContent = l.temp;
+      wx.querySelector('.wx-desc').textContent = l.desc;
+      wx.querySelector('.wx-range').textContent = l.range;
+    };
+
+    wx?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      haptic();
+      store.set('emo_clock_show_weather', !store.get('emo_clock_show_weather', false));
+      updateBottomSlot();
+    });
+
+    clockRow.addEventListener('click', (e) => {
+      e.stopPropagation();
+      haptic();
+      store.set('emo_clock_hour12', !hour12());
+      const now = new Date();
+      const H = now.getHours(), h12 = hour12();
+      hh.textContent = h12 ? String(H % 12 || 12) : pad(H);
+      ap.textContent = h12 ? clockPeriod(now) : '';
+    });
+
+    updateBottomSlot();
+
     return {
-      // without the weather line the clock must not make the panel fetch the weather
+      // without the bottom block the clock must not make the panel fetch the weather
       needs: wx ? W.clock.needs : W.clock.needs.filter((k) => k !== 'weather'),
       update(kind) {
         if (kind === 'tick') {
@@ -105,8 +173,10 @@ W.clock = {
           colon.classList.toggle('dim', now.getSeconds() % 2 === 1);
           if (date) date.textContent = now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
           if (status && now.getSeconds() % 30 === 0) renderStatus(status, o); // battery
-        } else if (kind === 'weather') wx?.update();
-        else if (status) renderStatus(status, o);
+        } else if (kind === 'weather' || kind === 'state') {
+          updateBottomSlot();
+          if (kind === 'state' && status) renderStatus(status, o);
+        } else if (status) renderStatus(status, o);
       },
     };
   },

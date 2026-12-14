@@ -114,7 +114,7 @@ export const FALLBACK_PAGES = [{
 export const DEFAULT_CFG = {
   weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
   night: { enabled: true, start: '00:30', end: '07:30', brightness: 0.02 },
-  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
+  display: { hour12: true, showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
   opencode: { alwaysCountdownSec: 10 },
   workBuddy: { alwaysCountdownSec: 10 },
   pages: FALLBACK_PAGES,
@@ -586,15 +586,16 @@ export function rich(text) {
 }
 
 export const pad = (n) => String(n).padStart(2, '0');
-// Clock times follow display.hour12: false ("14:05", default), true ("2:05 PM") or "auto" (follow the phone). Pass hours 0-23.
+// Clock times follow local override if set, or 12-hour clock with AM/PM by default. Pass hours 0-23.
 export function hour12() {
+  const local = store.get('emo_clock_hour12', null);
+  if (local === true || local === false) return local;
   const pref = cfg.display?.hour12;
-  if (pref === true || pref === 'true') return true;
   if (pref === 'auto') {
     try { if (bridge?.is24Hour) return !bridge.is24Hour(); } catch (_) {}
     try { return Boolean(new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12); } catch (_) {}
   }
-  return false;
+  return true;
 }
 let clockPeriodLocale, clockPeriodFormatter;
 export function clockPeriod(date) {
@@ -604,7 +605,7 @@ export function clockPeriod(date) {
       clockPeriodFormatter = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', hour12: true });
       clockPeriodLocale = LOCALE;
     }
-    return clockPeriodFormatter.formatToParts(date).find(part => part.type === 'dayPeriod')?.value || fallback;
+    return (clockPeriodFormatter.formatToParts(date).find(part => part.type === 'dayPeriod')?.value || fallback).trim().toUpperCase();
   } catch (_) {
     return fallback;
   }
